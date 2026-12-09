@@ -1,8 +1,15 @@
-import type { ReactNode } from 'react';
-import { AppBackdrop } from '@/components/ui/backdrop';
-import { Card } from '@/components/ui/controls';
+import { Link } from '@tanstack/react-router';
+import { Glass } from 'glisse';
+import { AlertCircle, ArrowLeft, Check } from 'lucide-react';
+import { type PointerEvent, type ReactNode, useRef } from 'react';
+import portrait from '@/assets/landing-portrait.webp';
+import portraitMobile from '@/assets/landing-portrait-mobile.webp';
+import { CLIENT_APPS } from '@/components/landing/clients';
+import { SignalField, type SignalLayout } from '@/components/landing/SignalField';
+import { TypewriterText } from '@/components/landing/TypewriterText';
 import { useI18n } from '@/providers/i18n';
 import { TopControls } from './TopControls';
+import './AuthShell.css';
 
 interface AuthShellProps {
   appName?: string;
@@ -11,154 +18,163 @@ interface AuthShellProps {
   children: ReactNode;
 }
 
-function BrandMark({ logo, appName }: { logo?: string | null; appName: string }) {
-  if (logo) {
-    return <img src={logo} alt={appName} className="h-8 w-8 rounded-xl object-contain" />;
-  }
+type PasswordLevel = 0 | 1 | 2 | 3 | 4;
+
+const STRENGTH_LABELS: Record<Exclude<PasswordLevel, 0>, string> = {
+  1: 'auth.strengthWeak',
+  2: 'auth.strengthFair',
+  3: 'auth.strengthGood',
+  4: 'auth.strengthStrong',
+};
+
+export function evaluatePasswordStrength(password: string): PasswordLevel {
+  if (!password) return 0;
+  if (password.length < 8) return 1;
+  let score = 1;
+  if (password.length >= 12) score += 1;
+  const classes = [
+    /[a-z]/.test(password),
+    /[A-Z]/.test(password),
+    /\d/.test(password),
+    /[^A-Za-z0-9]/.test(password),
+  ].filter(Boolean).length;
+  if (classes >= 2) score += 1;
+  if (classes >= 3 && password.length >= 10) score += 1;
+  return Math.min(4, score) as PasswordLevel;
+}
+
+export function PasswordStrengthMeter({ password }: { password: string }) {
+  const { t } = useI18n();
+  const level = evaluatePasswordStrength(password);
+  if (level === 0) return null;
+
   return (
-    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/20 ring-1 ring-sky-300/30 text-sky-300">
-      <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden="true">
-        <path
-          d="M4 12C4 7.58172 7.58172 4 12 4C16.4183 4 20 7.58172 20 12C20 16.4183 16.4183 20 12 20"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-        <path
-          d="M7.5 16.5L16.5 7.5M16.5 7.5H11M16.5 7.5V13"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+    <div className="auth-strength-wrap">
+      <div className="auth-strength" data-level={level} aria-live="polite">
+        <i aria-hidden="true" />
+        <i aria-hidden="true" />
+        <i aria-hidden="true" />
+        <i aria-hidden="true" />
+        <span>{t(STRENGTH_LABELS[level])}</span>
+      </div>
+      {password.length < 8 && (
+        <p className="auth-hint" data-tone="bad">
+          <AlertCircle size={13} aria-hidden="true" />
+          {t('auth.passwordTooShort')}
+        </p>
+      )}
     </div>
   );
 }
 
-export function AuthShell({
-  appName = 'Xboard',
-  appDescription,
-  logo,
-  children,
-}: AuthShellProps) {
+export function PasswordMatchHint({
+  password,
+  confirmPassword,
+}: {
+  password: string;
+  confirmPassword: string;
+}) {
   const { t } = useI18n();
+  if (!confirmPassword) return null;
+  const matched = password === confirmPassword;
+  return (
+    <p className="auth-hint" data-tone={matched ? 'ok' : 'bad'} role="status">
+      {matched ? <Check size={13} aria-hidden="true" /> : <AlertCircle size={13} aria-hidden="true" />}
+      {matched ? t('auth.passwordMatched') : t('auth.passwordMismatch')}
+    </p>
+  );
+}
+
+// The portrait is cropped to the left half on desktop, so the glyph light is re-aimed at the face.
+const AUTH_LAYOUT: SignalLayout = {
+  desktop: [
+    { x: 0.56, y: 0.32, rx: 0.2, ry: 0.15, weight: 1, phase: 0 },
+    { x: 0.63, y: 0.26, rx: 0.1, ry: 0.07, weight: 0.5, phase: 1.7 },
+    { x: 0.76, y: 0.76, rx: 0.14, ry: 0.15, weight: 0.5, phase: 3.1 },
+  ],
+  mobile: [
+    { x: 0.55, y: 0.4, rx: 0.32, ry: 0.22, weight: 1, phase: 0 },
+  ],
+};
+
+const SHOWCASE_CLIENTS = [
+  CLIENT_APPS.clashVergeRev,
+  CLIENT_APPS.singBox,
+  CLIENT_APPS.shadowrocket,
+  CLIENT_APPS.stash,
+  CLIENT_APPS.clashMetaAndroid,
+];
+
+function BrandMark({ logo }: { logo?: string | null }) {
+  return (
+    <span className="auth-brand-mark" aria-hidden="true">
+      {logo ? <img src={logo} alt="" /> : (
+        <svg viewBox="0 0 24 24" fill="none">
+          <path d="M4 12C4 7.58 7.58 4 12 4s8 3.58 8 8-3.58 8-8 8" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M7.5 16.5 16.5 7.5M16.5 7.5H11M16.5 7.5V13" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
+/** Shared stage for register / forgot-password, matching the landing page's night palette. */
+export function AuthShell({ appName = 'Xboard', appDescription, logo, children }: AuthShellProps) {
+  const { t } = useI18n();
+  const stageRef = useRef<HTMLDivElement>(null);
+  const parallaxFrame = useRef(0);
+
+  const onStagePointer = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    const stage = stageRef.current;
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width - 0.5;
+    const py = (e.clientY - rect.top) / rect.height - 0.5;
+    cancelAnimationFrame(parallaxFrame.current);
+    parallaxFrame.current = requestAnimationFrame(() => {
+      stage.style.setProperty('--px', px.toFixed(3));
+      stage.style.setProperty('--py', py.toFixed(3));
+    });
+  };
 
   return (
-    <div className="min-h-dvh grid grid-cols-1 lg:grid-cols-12 text-foreground">
-      <AppBackdrop />
-      {/* Left Architectural Showcase Stage (Desktop) */}
-      <aside className="relative hidden lg:flex lg:col-span-5 xl:col-span-6 flex-col justify-between overflow-hidden bg-[#060d1b] p-10 xl:p-14 text-slate-100">
-        {/* Bespoke Geodesic Network Artwork */}
-        <svg
-          viewBox="0 0 800 900"
-          fill="none"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-90"
-          aria-hidden="true"
-        >
-          <defs>
-            <radialGradient id="xb-glow-primary" cx="25%" cy="20%" r="65%">
-              <stop offset="0%" stopColor="#0284c7" stopOpacity="0.34" />
-              <stop offset="55%" stopColor="#0c4a6e" stopOpacity="0.12" />
-              <stop offset="100%" stopColor="#060d1b" stopOpacity="0" />
-            </radialGradient>
-            <radialGradient id="xb-glow-secondary" cx="85%" cy="78%" r="55%">
-              <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.22" />
-              <stop offset="100%" stopColor="#060d1b" stopOpacity="0" />
-            </radialGradient>
-            <linearGradient id="xb-arc-stroke" x1="0" y1="0" x2="800" y2="900" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.55" />
-              <stop offset="50%" stopColor="#0284c7" stopOpacity="0.2" />
-              <stop offset="100%" stopColor="#94a3b8" stopOpacity="0.06" />
-            </linearGradient>
-          </defs>
-
-          <rect width="800" height="900" fill="url(#xb-glow-primary)" />
-          <rect width="800" height="900" fill="url(#xb-glow-secondary)" />
-
-          {/* Architectural Meridian Arcs */}
-          <circle cx="680" cy="180" r="340" stroke="url(#xb-arc-stroke)" strokeWidth="1.2" />
-          <circle cx="680" cy="180" r="490" stroke="url(#xb-arc-stroke)" strokeWidth="1" strokeDasharray="5 7" />
-          <circle cx="680" cy="180" r="650" stroke="url(#xb-arc-stroke)" strokeWidth="1" />
-          <path
-            d="M-80 680 C 180 510, 440 530, 860 280"
-            stroke="url(#xb-arc-stroke)"
-            strokeWidth="1.5"
-          />
-          <path
-            d="M-60 760 C 240 610, 510 620, 880 410"
-            stroke="url(#xb-arc-stroke)"
-            strokeWidth="1"
-          />
-
-          {/* Precision Node Intersections */}
-          <circle cx="340" cy="196" r="4" fill="#38bdf8" />
-          <circle cx="340" cy="196" r="12" stroke="#38bdf8" strokeOpacity="0.3" />
-          <circle cx="496" cy="488" r="4.5" fill="#7dd3fc" />
-          <circle cx="496" cy="488" r="14" stroke="#7dd3fc" strokeOpacity="0.25" />
-          <circle cx="212" cy="574" r="3.5" fill="#38bdf8" fillOpacity="0.8" />
-        </svg>
-
-        <div className="relative z-10 flex items-center gap-3">
-          <BrandMark logo={logo} appName={appName} />
-          <span className="font-[var(--font-display)] text-xl font-bold tracking-tight text-white">
-            {appName}
-          </span>
-        </div>
-
-        <div className="relative z-10 max-w-lg space-y-4">
-          <h2 className="font-[var(--font-display)] text-3xl xl:text-4xl font-semibold leading-[1.15] tracking-tight text-white">
-            {appDescription || t('auth.signInSubtitle')}
-          </h2>
-          <p className="text-sm leading-relaxed text-slate-300/85">
-            {t('plan.subtitle')}
-          </p>
+    <div className="auth-stage" ref={stageRef} onPointerMove={onStagePointer} data-theme="dark">
+      <aside className="auth-showcase" aria-hidden="true">
+        <picture className="auth-art">
+          <source media="(max-width: 959px)" srcSet={portraitMobile} />
+          <img data-glisse-backdrop="" src={portrait} alt="" width="1672" height="941" />
+        </picture>
+        <SignalField className="auth-signals" layout={AUTH_LAYOUT} />
+        <div className="auth-showcase-copy">
+          <p className="auth-showcase-title"><TypewriterText text={t('landing.title')} mutedLines={[0]} /></p>
+          <p className="auth-showcase-detail">{appDescription || t('plan.subtitle')}</p>
+          <div className="auth-clients">
+            <span className="auth-client-stack">
+              {SHOWCASE_CLIENTS.map((app) => (
+                <img key={app.name} src={app.icon} alt="" width="32" height="32" />
+              ))}
+            </span>
+            <span>{t('landing.clientsTitle')}</span>
+          </div>
         </div>
       </aside>
 
-      {/* Right Authentication Workspace */}
-      <div className="flex min-h-dvh flex-col justify-between lg:col-span-7 xl:col-span-6">
-        <header className="flex w-full items-center justify-between px-5 py-5 sm:px-8">
-          <div className="flex items-center gap-2.5 lg:invisible">
-            {logo ? (
-              <img src={logo} alt={appName} className="h-7 w-7 rounded-lg object-contain" />
-            ) : (
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand text-brand-fg shadow-xs">
-                <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4" aria-hidden="true">
-                  <path
-                    d="M4 12C4 7.58172 7.58172 4 12 4C16.4183 4 20 7.58172 20 12C20 16.4183 16.4183 20 12 20"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M7.5 16.5L16.5 7.5M16.5 7.5H11M16.5 7.5V13"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </div>
-            )}
-            <span className="font-[var(--font-display)] text-lg font-bold tracking-tight">
-              {appName}
-            </span>
-          </div>
-          <TopControls />
+      <div className="auth-panel">
+        <header className="auth-top">
+          <Link to="/" className="auth-brand" aria-label={`${appName} · ${t('auth.backHome')}`}>
+            <ArrowLeft className="auth-back" size={18} aria-hidden="true" />
+            <BrandMark logo={logo} />
+            {appName}
+          </Link>
+          <TopControls hideTheme />
         </header>
 
-        <main className="flex flex-1 items-center justify-center px-4 py-6 sm:px-8">
-          <Card className="w-full max-w-[440px] p-6 sm:p-8">{children}</Card>
+        <main className="auth-main">
+          <Glass variant="regular" className="auth-card">{children}</Glass>
         </main>
 
-        <footer className="px-6 py-5 text-center text-xs text-muted lg:text-start lg:px-10">
-          {appDescription ? (
-            <span className="lg:hidden">{appDescription}</span>
-          ) : (
-            <span>© {new Date().getFullYear()} {appName}</span>
-          )}
-        </footer>
+        <footer className="auth-footer">© {new Date().getFullYear()} {appName}</footer>
       </div>
     </div>
   );

@@ -6,7 +6,7 @@ import { useI18n } from '@/providers/i18n';
 import { useTheme } from '@/providers/theme';
 import { cn } from '@/lib/utils';
 
-export function TopControls({ className }: { className?: string }) {
+export function TopControls({ className, hideTheme = false }: { className?: string; hideTheme?: boolean }) {
   const { locale, setLocale, locales, t } = useI18n();
   const { theme, toggleTheme } = useTheme();
   const themeLabel = theme === 'dark' ? t('theme.light') : t('theme.dark');
@@ -23,14 +23,14 @@ export function TopControls({ className }: { className?: string }) {
           if (code) setLocale(code);
         }}
       />
-      <Button
+      {!hideTheme && <Button
         variant="outline"
         size="icon"
         onClick={toggleTheme}
         aria-label={themeLabel}
         title={themeLabel}
         icon={theme === 'dark' ? <Sun /> : <Moon />}
-      />
+      />}
     </div>
   );
 }

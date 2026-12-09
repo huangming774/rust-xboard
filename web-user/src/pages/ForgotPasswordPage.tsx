@@ -1,8 +1,9 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
+import { Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { ApiRequestError, apiClient, unwrapEnvelope } from '@/api/client';
-import { AuthShell } from '@/components/layout/AuthShell';
+import { AuthShell, PasswordMatchHint, PasswordStrengthMeter } from '@/components/layout/AuthShell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -18,6 +19,8 @@ export function ForgotPasswordPage() {
   const [emailCode, setEmailCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [cooldown, setCooldown] = useState(0);
 
   const guestConfig = useQuery({
@@ -72,6 +75,10 @@ export function ForgotPasswordPage() {
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (password.length < 8) {
+      toast.error(t('auth.passwordTooShort'));
+      return;
+    }
     if (password !== confirmPassword) {
       toast.error(t('auth.passwordMismatch'));
       return;
@@ -84,41 +91,50 @@ export function ForgotPasswordPage() {
       appDescription={guestConfig.data?.app_description}
       logo={guestConfig.data?.logo}
     >
-      <div className="mb-7">
-        <h1 className="text-2xl sm:text-[1.75rem] font-bold tracking-tight text-foreground">
-          {t('auth.forgotTitle')}
-        </h1>
-        <p className="mt-1.5 text-sm text-secondary leading-relaxed">{t('auth.forgotSubtitle')}</p>
+      <title>{`Xboard | ${t('auth.forgotTitle')}`}</title>
+
+      <div className="auth-heading">
+        <h1>{t('auth.forgotTitle')}</h1>
+        <p>{t('auth.forgotSubtitle')}</p>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-1.5">
+      <form onSubmit={handleSubmit} className="auth-form">
+        <div className="auth-field">
           <Label htmlFor="forgot-email">{t('auth.email')}</Label>
           <Input
             id="forgot-email"
+            size="lg"
             type="email"
+            inputMode="email"
             autoComplete="email"
+            autoCapitalize="none"
             required
+            icon={<Mail aria-hidden="true" />}
             value={email}
             onValueChange={setEmail}
             placeholder={t('auth.emailPlaceholder')}
           />
         </div>
 
-        <div className="space-y-1.5">
+        <div className="auth-field">
           <Label htmlFor="forgot-code">{t('auth.emailCode')}</Label>
-          <div className="flex items-center gap-2">
+          <div className="auth-row">
             <Input
               id="forgot-code"
+              size="lg"
+              inputMode="numeric"
+              autoComplete="one-time-code"
               required
+              icon={<ShieldCheck aria-hidden="true" />}
               value={emailCode}
               onValueChange={setEmailCode}
               placeholder={t('auth.emailCodePlaceholder')}
-              className="flex-1 tabular-nums"
+              className="tabular-nums"
             />
             <Button
               type="button"
               variant="outline"
+              size="lg"
               loading={sendCodeMutation.isPending}
               disabled={!email.trim() || cooldown > 0}
               onClick={() => sendCodeMutation.mutate()}
@@ -129,43 +145,76 @@ export function ForgotPasswordPage() {
           </div>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="auth-field">
           <Label htmlFor="forgot-password">{t('auth.newPassword')}</Label>
           <Input
             id="forgot-password"
-            type="password"
+            size="lg"
+            type={showPassword ? 'text' : 'password'}
             autoComplete="new-password"
+            minLength={8}
             required
+            icon={<LockKeyhole aria-hidden="true" />}
+            trailing={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={t('login.showPassword')}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword(!showPassword)}
+              >
+                {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+              </Button>
+            }
             value={password}
             onValueChange={setPassword}
             placeholder={t('auth.passwordPlaceholder')}
           />
+          <PasswordStrengthMeter password={password} />
         </div>
 
-        <div className="space-y-1.5">
+        <div className="auth-field">
           <Label htmlFor="forgot-confirm">{t('auth.confirmPassword')}</Label>
           <Input
             id="forgot-confirm"
-            type="password"
+            size="lg"
+            type={showConfirmPassword ? 'text' : 'password'}
             autoComplete="new-password"
+            minLength={8}
             required
+            icon={<LockKeyhole aria-hidden="true" />}
+            trailing={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={t('login.showPassword')}
+                aria-pressed={showConfirmPassword}
+                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+              >
+                {showConfirmPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+              </Button>
+            }
             value={confirmPassword}
             onValueChange={setConfirmPassword}
             placeholder={t('auth.passwordPlaceholder')}
           />
+          <PasswordMatchHint password={password} confirmPassword={confirmPassword} />
         </div>
 
         <Button
           type="submit"
-          className="w-full"
+          size="lg"
+          className="auth-submit w-full"
           loading={resetMutation.isPending}
         >
           {t('auth.resetBtn')}
         </Button>
       </form>
 
-      <div className="mt-6 border-t border-border pt-5 text-center text-sm text-secondary">
-        <Link to="/login" className="font-medium text-brand hover:underline">
+      <div className="auth-switch">
+        <Link to="/login">
           {t('auth.goLogin')}
         </Link>
       </div>

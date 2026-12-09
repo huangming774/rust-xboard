@@ -1,8 +1,9 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
+import { Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, Ticket } from 'lucide-react';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { ApiRequestError, apiClient, unwrapEnvelope } from '@/api/client';
-import { AuthShell } from '@/components/layout/AuthShell';
+import { AuthShell, PasswordMatchHint, PasswordStrengthMeter } from '@/components/layout/AuthShell';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -21,6 +22,8 @@ export function RegisterPage() {
   const [emailCode, setEmailCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
   const [cooldown, setCooldown] = useState(0);
 
@@ -107,6 +110,10 @@ export function RegisterPage() {
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (password.length < 8) {
+      toast.error(t('auth.passwordTooShort'));
+      return;
+    }
     if (password !== confirmPassword) {
       toast.error(t('auth.passwordMismatch'));
       return;
@@ -122,43 +129,47 @@ export function RegisterPage() {
       appDescription={guestConfig.data?.app_description}
       logo={guestConfig.data?.logo}
     >
-      <div className="mb-7">
-        <h1 className="text-2xl sm:text-[1.75rem] font-bold tracking-tight text-foreground">
-          {t('auth.registerTitle')}
-        </h1>
-        <p className="mt-1.5 text-sm text-secondary leading-relaxed">
-          {t('auth.registerSubtitle')}
-        </p>
+      <title>{`Xboard | ${t('auth.registerTitle')}`}</title>
+
+      <div className="auth-heading">
+        <h1>{t('auth.registerTitle')}</h1>
+        <p>{t('auth.registerSubtitle')}</p>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-1.5">
+      <form onSubmit={handleSubmit} className="auth-form">
+        <div className="auth-field">
           <Label htmlFor="reg-email">{t('auth.email')}</Label>
           {whitelistSuffixes ? (
-            <div className="flex items-center gap-2">
+            <div className="auth-row">
               <Input
                 id="reg-email"
+                size="lg"
                 required
+                autoCapitalize="none"
+                icon={<Mail aria-hidden="true" />}
                 value={emailInput}
                 onValueChange={(value) => setEmailInput(value.replace(/@.*/, ''))}
                 placeholder="username"
-                className="flex-1"
               />
               <Select
                 aria-label={t('auth.email')}
+                size="lg"
                 value={selectedSuffix}
                 onValueChange={(next) => setSelectedSuffix(next ?? '')}
                 items={whitelistSuffixes.map((suffix) => ({ value: suffix, label: `@${suffix}` }))}
                 className="shrink-0"
-                style={{ width: 'auto' }}
               />
             </div>
           ) : (
             <Input
               id="reg-email"
+              size="lg"
               type="email"
+              inputMode="email"
               autoComplete="email"
+              autoCapitalize="none"
               required
+              icon={<Mail aria-hidden="true" />}
               value={emailInput}
               onValueChange={setEmailInput}
               placeholder={t('auth.emailPlaceholder')}
@@ -167,20 +178,25 @@ export function RegisterPage() {
         </div>
 
         {isEmailVerify && (
-          <div className="space-y-1.5">
+          <div className="auth-field">
             <Label htmlFor="reg-code">{t('auth.emailCode')}</Label>
-            <div className="flex items-center gap-2">
+            <div className="auth-row">
               <Input
                 id="reg-code"
+                size="lg"
+                inputMode="numeric"
+                autoComplete="one-time-code"
                 required
+                icon={<ShieldCheck aria-hidden="true" />}
                 value={emailCode}
                 onValueChange={setEmailCode}
                 placeholder={t('auth.emailCodePlaceholder')}
-                className="flex-1 tabular-nums"
+                className="tabular-nums"
               />
               <Button
                 type="button"
                 variant="outline"
+                size="lg"
                 loading={sendCodeMutation.isPending}
                 disabled={!resolvedEmail || cooldown > 0}
                 onClick={() => sendCodeMutation.mutate()}
@@ -192,39 +208,73 @@ export function RegisterPage() {
           </div>
         )}
 
-        <div className="space-y-1.5">
+        <div className="auth-field">
           <Label htmlFor="reg-password">{t('auth.password')}</Label>
           <Input
             id="reg-password"
-            type="password"
+            size="lg"
+            type={showPassword ? 'text' : 'password'}
             autoComplete="new-password"
+            minLength={8}
             required
+            icon={<LockKeyhole aria-hidden="true" />}
+            trailing={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={t('login.showPassword')}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword(!showPassword)}
+              >
+                {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+              </Button>
+            }
             value={password}
             onValueChange={setPassword}
             placeholder={t('auth.passwordPlaceholder')}
           />
+          <PasswordStrengthMeter password={password} />
         </div>
 
-        <div className="space-y-1.5">
+        <div className="auth-field">
           <Label htmlFor="reg-confirm">{t('auth.confirmPassword')}</Label>
           <Input
             id="reg-confirm"
-            type="password"
+            size="lg"
+            type={showConfirmPassword ? 'text' : 'password'}
             autoComplete="new-password"
+            minLength={8}
             required
+            icon={<LockKeyhole aria-hidden="true" />}
+            trailing={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={t('login.showPassword')}
+                aria-pressed={showConfirmPassword}
+                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+              >
+                {showConfirmPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+              </Button>
+            }
             value={confirmPassword}
             onValueChange={setConfirmPassword}
             placeholder={t('auth.passwordPlaceholder')}
           />
+          <PasswordMatchHint password={password} confirmPassword={confirmPassword} />
         </div>
 
-        <div className="space-y-1.5">
+        <div className="auth-field">
           <Label htmlFor="reg-invite">
             {isInviteForce ? t('auth.inviteCodeRequired') : t('auth.inviteCodeOptional')}
           </Label>
           <Input
             id="reg-invite"
+            size="lg"
             required={isInviteForce}
+            icon={<Ticket aria-hidden="true" />}
             value={inviteCode}
             onValueChange={setInviteCode}
             placeholder={t('auth.inviteCode')}
@@ -233,19 +283,19 @@ export function RegisterPage() {
 
         <Button
           type="submit"
-          className="w-full"
+          size="lg"
+          className="auth-submit w-full"
           loading={registerMutation.isPending}
         >
           {t('auth.registerBtn')}
         </Button>
 
         {guestConfig.data?.tos_url && (
-          <p className="text-center text-xs text-muted">
+          <p className="auth-tos">
             <a
               href={guestConfig.data.tos_url}
               target="_blank"
               rel="noreferrer"
-              className="hover:text-brand underline underline-offset-2"
             >
               {t('auth.agreeTos')}
             </a>
@@ -253,9 +303,9 @@ export function RegisterPage() {
         )}
       </form>
 
-      <div className="mt-6 border-t border-border pt-5 text-center text-sm text-secondary">
+      <div className="auth-switch">
         <span>{t('auth.hasAccount')} </span>
-        <Link to="/login" className="font-medium text-brand hover:underline">
+        <Link to="/login">
           {t('auth.goLogin')}
         </Link>
       </div>

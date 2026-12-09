@@ -24,10 +24,7 @@ const rootRoute = createRootRoute({
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  beforeLoad: () => {
-    const authed = Boolean(readStoredAuth()?.authData);
-    throw redirect({ to: authed ? '/dashboard' : '/login' });
-  },
+  component: lazyRouteComponent(() => import('@/pages/LandingPage'), 'LandingPage'),
 });
 
 const loginRoute = createRoute({
