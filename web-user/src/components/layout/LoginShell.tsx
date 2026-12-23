@@ -2,20 +2,24 @@ import { Glass } from 'glisse';
 import { ChartNoAxesColumnIncreasing, Files, Layers3 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useI18n } from '@/providers/i18n';
+import { useTheme } from '@/providers/theme';
 import { TopControls } from './TopControls';
 import './LoginShell.css';
 
-export function LoginShell({ children, logo, description }: {
+export function LoginShell({ children, logo, description, appName = 'Xboard' }: {
   children: ReactNode;
+  appName?: string;
   logo?: string | null;
   description?: string | null;
 }) {
   const { t } = useI18n();
+  const { siteConfig } = useTheme();
   const features = [
     { Icon: Layers3, label: t('login.subscriptions') },
     { Icon: ChartNoAxesColumnIncreasing, label: t('login.traffic') },
     { Icon: Files, label: t('login.billing') },
   ];
+  const footerText = siteConfig.footer_text || `© ${new Date().getFullYear()} ${appName}`;
 
   return (
     <div className="login-stage">
@@ -23,9 +27,9 @@ export function LoginShell({ children, logo, description }: {
       <div className="login-plane" aria-hidden="true" />
       <header className="login-header">
         <div className="login-brand">
-          {logo ? <img src={logo} alt="" /> : <i aria-hidden="true" />} Xboard
+          {logo ? <img src={logo} alt="" /> : <i aria-hidden="true" />} {appName}
         </div>
-        <TopControls />
+        <TopControls showAppearance />
       </header>
       <main className="login-layout">
         <section className="login-story">
@@ -37,7 +41,7 @@ export function LoginShell({ children, logo, description }: {
         </section>
         <Glass variant="regular" className="login-card">{children}</Glass>
       </main>
-      <footer className="login-footer">© {new Date().getFullYear()} Xboard</footer>
+      <footer className="login-footer">{footerText}</footer>
     </div>
   );
 }

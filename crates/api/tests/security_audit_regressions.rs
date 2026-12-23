@@ -157,6 +157,8 @@ impl CaptchaProvider for SecurityMockRepo {
             Ok(CaptchaRemoteResult {
                 success: true,
                 score_bps: None,
+                hostname: None,
+                action: None,
             })
         })
     }
@@ -170,6 +172,8 @@ impl CaptchaProvider for SecurityMockRepo {
             Ok(CaptchaRemoteResult {
                 success: true,
                 score_bps: Some(9000),
+                hostname: None,
+                action: None,
             })
         })
     }

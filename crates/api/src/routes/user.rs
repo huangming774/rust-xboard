@@ -13,9 +13,10 @@ use xboard_core::services::gift_card::{
     GiftCardCheckResponse, GiftCardCodeRequest, GiftCardDetailQuery, GiftCardHistoryQuery,
     GiftCardHistoryResponse, GiftCardRedeemResponse, GiftCardTypesResponse, GiftCardUsageDetailDto,
 };
+use xboard_core::services::insights::{TrafficDay, traffic_trend};
 use xboard_core::services::order::{
-    OrderCancelRequest, OrderCheckoutRequest, OrderDto, OrderFetchQuery, OrderSaveRequest,
-    OrderTradeNoQuery,
+    OrderCancelRequest, OrderCheckoutRequest, OrderDto, OrderFetchQuery, OrderQuote,
+    OrderSaveRequest, OrderTradeNoQuery,
 };
 use xboard_core::services::payment::PaymentMethodItemDto;
 use xboard_core::services::plan::{UserPlanFetchQuery, UserPlanFetchResponse};
@@ -272,6 +273,29 @@ pub async fn user_remove_active_session(
 // =============================================================================
 // 2. Orders & Checkout (`V1\User\OrderController`)
 // =============================================================================
+
+#[utoipa::path(post, path="/api/v1/user/order/preview", tag="Order", request_body = OrderSaveRequest,
+    responses((status=200, description="Read-only quote before gateway fees", body=ApiEnvelope<OrderQuote>)))]
+pub async fn order_preview(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    FlexibleBody(req): FlexibleBody<OrderSaveRequest>,
+) -> ApiResult<Json<ApiEnvelope<OrderQuote>>> {
+    Ok(ApiEnvelope::success(
+        state.order_service()?.preview_order(user.id, req).await?,
+    ))
+}
+
+#[utoipa::path(get, path="/api/v1/user/stat/trafficTrend", tag="User",
+    responses((status=200, description="Daily charged bytes in UTC", body=ApiEnvelope<Vec<TrafficDay>>)))]
+pub async fn user_traffic_trend(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+) -> ApiResult<Json<ApiEnvelope<Vec<TrafficDay>>>> {
+    Ok(ApiEnvelope::success(
+        traffic_trend(&state.runtime()?.db, user.id).await?,
+    ))
+}
 
 /// `POST /api/v1/user/order/save` — Create a new subscription order (transactional balance/coupon lock).
 #[utoipa::path(
@@ -976,6 +1000,8 @@ pub fn user_v1_openapi_router() -> OpenApiRouter<AppState> {
         .routes(routes!(user_remove_active_session))
         // Orders
         .routes(routes!(order_save))
+        .routes(routes!(user_traffic_trend))
+        .routes(routes!(order_preview))
         .routes(routes!(order_checkout))
         .routes(routes!(order_check))
         .routes(routes!(order_detail))

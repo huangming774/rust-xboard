@@ -1,3 +1,4 @@
+import { QueryFailure } from '@/components/QueryFailure';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftRight, Copy, Landmark, Plus } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
@@ -7,6 +8,7 @@ import { Card } from '@/components/ui/controls';
 import { Modal } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TableRowsSkeleton } from '@/components/ui/skeleton';
 import { formatCents, formatDateTime, parseYuanToCents } from '@/lib/format';
 import { useI18n } from '@/providers/i18n';
 import { useToast } from '@/providers/toast';
@@ -155,6 +157,7 @@ export function InvitesPage() {
   const withdrawDisabled =
     commConfigQuery.data?.withdraw_close === 1 || withdrawMethods.length === 0;
 
+  if (inviteQuery.isError) return <QueryFailure query={inviteQuery} />;
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -284,7 +287,9 @@ export function InvitesPage() {
           {t('invite.commissionLogs')}
         </h2>
 
-        {logs.length === 0 ? (
+        {detailsQuery.isError ? <QueryFailure query={detailsQuery} /> : detailsQuery.isLoading ? (
+          <TableRowsSkeleton rows={4} cols={4} />
+        ) : logs.length === 0 ? (
           <p className="py-6 text-center text-sm text-secondary">{t('common.empty')}</p>
         ) : (
           <>

@@ -9,6 +9,7 @@ import {
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
@@ -19,29 +20,36 @@ import {
   ToolbarTitle,
   useSidebar,
 } from 'glisse';
+import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   Activity,
   BookOpen,
   Bot,
+  ChartNoAxesCombined,
   Cpu,
   CreditCard,
   Gift,
   GitBranch,
+  HeartPulse,
   KeyRound,
   LayoutDashboard,
   LogOut,
   MessageSquare,
   Moon,
   Package,
+  Palette,
   Receipt,
+  Search,
   Server,
   Settings,
   Sun,
   Users,
 } from 'lucide-react';
 import { Suspense } from 'react';
+import { adminPathParams, apiClient, unwrapEnvelope } from '@/api/client';
 import { AppBackdrop } from '@/components/ui/backdrop';
+import { AdminCommandPalette } from '@/components/AdminCommandPalette';
 import { Button } from '@/components/ui/button';
 import { useAdminAuth } from '@/providers/auth';
 import { useTheme } from '@/providers/theme';
@@ -60,7 +68,11 @@ interface NavGroup {
 const NAV_GROUPS: readonly NavGroup[] = [
   {
     label: '核心概览',
-    items: [{ to: '/dashboard', label: '数据概览', icon: LayoutDashboard }],
+    items: [
+      { to: '/dashboard', label: '数据概览', icon: LayoutDashboard },
+      { to: '/insights', label: '运营数据中心', icon: ChartNoAxesCombined },
+      { to: '/operations', label: '自动化运维中心', icon: HeartPulse },
+    ],
   },
   {
     label: '节点中心',
@@ -84,6 +96,7 @@ const NAV_GROUPS: readonly NavGroup[] = [
   {
     label: '运营与安全',
     items: [
+      { to: '/site-builder', label: '官网与品牌装修', icon: Palette },
       { to: '/tickets', label: '工单回复台', icon: MessageSquare },
       { to: '/content', label: '公告与知识库', icon: BookOpen },
       { to: '/ai', label: 'AI 助手配置', icon: Bot },
@@ -124,12 +137,32 @@ export function AdminShell() {
   );
 }
 
+export const ADMIN_COMMAND_PALETTE_EVENT = 'xboard-admin:open-command-palette';
+
+export function triggerAdminCommandPalette() {
+  window.dispatchEvent(new CustomEvent(ADMIN_COMMAND_PALETTE_EVENT));
+}
+
 function AdminShellFrame() {
   const { session, logout } = useAdminAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const activeRoute = useRouterState({ select: (state) => state.matches.at(-1)?.fullPath });
   const { isMobile, setOpenMobile } = useSidebar();
+
+  const overrideQuery = useQuery({
+    queryKey: ['admin', 'stat-override'],
+    queryFn: async () =>
+      unwrapEnvelope(
+        await apiClient.GET('/api/v2/{secure_path}/stat/getOverride', {
+          params: { path: adminPathParams() },
+        }),
+      ),
+    staleTime: 30_000,
+  });
+
+  const pendingTickets = overrideQuery.data?.ticket_pending_total ?? 0;
+  const pendingCommissions = overrideQuery.data?.commission_pending_total ?? 0;
 
   const activeEntry = NAV_GROUPS.flatMap((group) =>
     group.items.filter((item) => item.to === activeRoute).map((item) => ({
@@ -151,11 +184,13 @@ function AdminShellFrame() {
 
   return (
     <>
-      <Sidebar aria-label="管理后台导航">
+      <Sidebar aria-label="管理后台导航" collapsible="icon">
         <SidebarHeader>
           <div className="flex items-center gap-3 px-2 py-1.5">
             <AdminLogo />
-            <span className="font-[var(--font-display)] text-sm font-bold leading-tight">Xboard Admin</span>
+            <span className="truncate font-[var(--font-display)] text-sm font-bold leading-tight group-data-[collapsible=icon]:hidden">
+              Xboard Admin
+            </span>
           </div>
         </SidebarHeader>
 
@@ -168,6 +203,12 @@ function AdminShellFrame() {
                 <SidebarMenu>
                   {group.items.map((item) => {
                     const Icon = item.icon;
+                    const badgeCount =
+                      item.to === '/tickets'
+                        ? pendingTickets
+                        : item.to === '/orders'
+                          ? pendingCommissions
+                          : 0;
                     return (
                       <SidebarMenuItem key={item.to}>
                         <SidebarMenuButton
@@ -178,6 +219,9 @@ function AdminShellFrame() {
                           <Icon aria-hidden="true" />
                           <span>{item.label}</span>
                         </SidebarMenuButton>
+                        {badgeCount > 0 && (
+                          <SidebarMenuBadge className="tabular-nums">{badgeCount}</SidebarMenuBadge>
+                        )}
                       </SidebarMenuItem>
                     );
                   })}
@@ -224,6 +268,20 @@ function AdminShellFrame() {
             ) : null,
             'spacer',
             <Button
+              key="cmd"
+              type="button"
+              variant="outline"
+              size="sm"
+              icon={<Search />}
+              onClick={triggerAdminCommandPalette}
+              aria-label="打开全局搜索与快捷命令"
+            >
+              <span className="hidden sm:inline">全局搜索</span>
+              <kbd className="hidden md:inline-block rounded bg-subtle/80 px-1.5 py-0.5 font-sans text-[11px] text-secondary">
+                ⌘K
+              </kbd>
+            </Button>,
+            <Button
               key="theme"
               type="button"
               variant="outline"
@@ -262,6 +320,7 @@ function AdminShellFrame() {
           </div>
         </div>
       </SidebarInset>
+      <AdminCommandPalette />
     </>
   );
 }

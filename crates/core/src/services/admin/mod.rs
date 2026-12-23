@@ -798,7 +798,20 @@ impl AdminService {
     }
 
     pub async fn save_theme_config(&self, name: &str, config: Value) -> AppResult<Value> {
-        let key = format!("theme_{}_config", name.trim().to_ascii_lowercase());
+        if !config.is_object() {
+            return Err(AppError::validation("主题配置必须是 JSON 对象"));
+        }
+        let encoded = serde_json::to_vec(&config)
+            .map_err(|e| AppError::validation(format!("主题配置序列化失败: {e}")))?;
+        if encoded.len() > 262_144 {
+            return Err(AppError::validation("主题配置体积不能超过 256 KB"));
+        }
+        validate_theme_config_value(&config)?;
+        let trimmed_name = name.trim();
+        if trimmed_name.is_empty() || trimmed_name.len() > 64 {
+            return Err(AppError::validation("主题名称不合法"));
+        }
+        let key = format!("theme_{}_config", trimmed_name.to_ascii_lowercase());
         self.settings.set(&key, config.clone()).await?;
         Ok(config)
     }
@@ -3151,6 +3164,46 @@ fn value_as_template_str(val: &Value) -> String {
     }
 }
 
+/// Recursively inspects theme & site-builder JSON payloads to reject dangerous URI schemes
+/// (`javascript:`, `vbscript:`, `data:text/html`) and excessive nesting (> 12 levels).
+fn validate_theme_config_value(val: &Value) -> AppResult<()> {
+    fn walk(node: &Value, depth: usize) -> AppResult<()> {
+        if depth > 12 {
+            return Err(AppError::validation("主题配置 JSON 嵌套层级过深"));
+        }
+        match node {
+            Value::String(s) => {
+                let lower: String = s
+                    .chars()
+                    .filter(|c| !c.is_whitespace() && !c.is_control())
+                    .collect::<String>()
+                    .to_ascii_lowercase();
+                if lower.starts_with("javascript:")
+                    || lower.starts_with("vbscript:")
+                    || lower.starts_with("data:text/html")
+                {
+                    return Err(AppError::validation("主题配置不允许包含危险脚本协议链接"));
+                }
+                Ok(())
+            }
+            Value::Array(arr) => {
+                for item in arr {
+                    walk(item, depth + 1)?;
+                }
+                Ok(())
+            }
+            Value::Object(map) => {
+                for v in map.values() {
+                    walk(v, depth + 1)?;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+    walk(val, 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3285,6 +3338,35 @@ mod tests {
         assert!(
             AdminService::resolve_bulk_scope(&unknown_filtered).is_err(),
             "unknown filter field must be rejected in bulk scope"
+        );
+    }
+
+    #[test]
+    fn validate_theme_config_blocks_dangerous_schemes_and_allows_safe_site_config() {
+        assert!(
+            validate_theme_config_value(&json!({
+                "brand_color": "#0284c7",
+                "backdrop_preset": "emerald",
+                "landing": {
+                    "hero_title": "Global Edge Network",
+                    "cta_href": "/register",
+                    "hero_image": "https://cdn.example.com/hero.webp",
+                    "faqs": [{ "q": "How to import?", "a": "One-click import." }]
+                }
+            }))
+            .is_ok()
+        );
+        assert!(
+            validate_theme_config_value(&json!({
+                "landing": { "banner_href": "java\nscript:alert(1)" }
+            }))
+            .is_err()
+        );
+        assert!(
+            validate_theme_config_value(&json!({
+                "backdrop_image": "data:text/html,<script>alert(1)</script>"
+            }))
+            .is_err()
         );
     }
 }

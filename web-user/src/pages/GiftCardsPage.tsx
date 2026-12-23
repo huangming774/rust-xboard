@@ -1,3 +1,4 @@
+import { QueryFailure } from '@/components/QueryFailure';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Eye, Gift, Search, XCircle } from 'lucide-react';
 import { useState } from 'react';
@@ -6,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/controls';
 import { Modal } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { TableRowsSkeleton } from '@/components/ui/skeleton';
 import { formatBytes, formatCents, formatDateTime } from '@/lib/format';
 import { useI18n } from '@/providers/i18n';
 import { useToast } from '@/providers/toast';
@@ -182,7 +184,7 @@ export function GiftCardsPage() {
                 )}
               </div>
 
-              <span className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium bg-surface border border-border">
+              <Glass variant="regular" className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium">
                 {preview.can_redeem ? (
                   <>
                     <CheckCircle2 className="h-3.5 w-3.5 text-success" />
@@ -194,7 +196,7 @@ export function GiftCardsPage() {
                     <span className="text-danger">{t('gift.cannotRedeem')}</span>
                   </>
                 )}
-              </span>
+              </Glass>
             </div>
 
             {preview.reason && !preview.can_redeem && (
@@ -202,12 +204,12 @@ export function GiftCardsPage() {
             )}
 
             <div className="flex flex-wrap gap-2 pt-1">
-              <span className="rounded bg-surface px-2.5 py-1 text-xs text-secondary border border-border tabular-nums">
+              <Glass variant="regular" className="rounded-full px-3 py-1 text-xs text-secondary tabular-nums">
                 {t('gift.usageQuota', {
                   used: preview.code_info.usage_count,
                   max: preview.code_info.max_usage,
                 })}
-              </span>
+              </Glass>
               {formatRewardPairs(preview.reward_preview, currencySymbol).map((pair) => (
                 <span
                   key={pair.label}
@@ -227,8 +229,8 @@ export function GiftCardsPage() {
           {t('gift.historyTitle')}
         </h2>
 
-        {historyQuery.isLoading ? (
-          <p className="py-6 text-sm text-secondary">{t('common.loading')}</p>
+        {historyQuery.isError ? <QueryFailure query={historyQuery} /> : historyQuery.isLoading ? (
+          <TableRowsSkeleton rows={4} cols={5} />
         ) : records.length === 0 ? (
           <p className="py-8 text-center text-sm text-secondary">{t('common.empty')}</p>
         ) : (
@@ -320,7 +322,7 @@ export function GiftCardsPage() {
       >
         <p className="font-mono text-sm text-secondary">{detailQuery.data?.code ?? ''}</p>
 
-        {detailQuery.isLoading || !detailQuery.data ? (
+        {detailQuery.isError ? <QueryFailure query={detailQuery} /> : detailQuery.isLoading || !detailQuery.data ? (
           <p className="py-4 text-sm text-secondary">{t('common.loading')}</p>
         ) : (
           <div className="mt-4 space-y-4 text-sm">

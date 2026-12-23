@@ -12,10 +12,11 @@ import {
   tableFeatures,
   useTable,
 } from '@tanstack/react-table';
-import { Glass } from 'glisse';
+import { ContextMenu, Glass, type MenuEntry } from 'glisse';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { TableSkeletonRows } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
 const dataTableFeatures = tableFeatures({
@@ -52,6 +53,8 @@ interface DataTableProps<TData extends RowData> {
   onSortingChange?: OnChangeFn<SortingState>;
   manualSorting?: boolean;
   pagination?: ServerPaginationProps;
+  /** Optional Liquid Glass right-click / long-press context menu entries per row. */
+  rowContextMenu?: (originalRow: TData) => MenuEntry[];
 }
 
 export function DataTable<TData extends RowData>({
@@ -66,6 +69,7 @@ export function DataTable<TData extends RowData>({
   onSortingChange,
   manualSorting = false,
   pagination,
+  rowContextMenu,
 }: DataTableProps<TData>) {
   const [internalSorting, setInternalSorting] = useState<SortingState>([]);
   const sorting = controlledSorting ?? internalSorting;
@@ -132,14 +136,7 @@ export function DataTable<TData extends RowData>({
           </thead>
           <tbody className="divide-y divide-border/75 tabular-nums">
             {isLoading ? (
-              <tr>
-                <td
-                  colSpan={columns.length}
-                  className="px-4 py-12 text-center text-sm text-secondary"
-                >
-                  正在加载数据...
-                </td>
-              </tr>
+              <TableSkeletonRows rows={6} cols={Math.max(1, columns.length)} />
             ) : table.getRowModel().rows.length === 0 ? (
               <tr>
                 <td
@@ -150,21 +147,45 @@ export function DataTable<TData extends RowData>({
                 </td>
               </tr>
             ) : (
-              table.getRowModel().rows.map((row) => (
-                <tr
-                  key={row.id}
-                  className={cn(
-                    'hover:bg-subtle/35 transition-colors duration-150',
-                    row.getIsSelected() && 'bg-brand-soft/60',
-                  )}
-                >
-                  {row.getAllCells().map((cell) => (
-                    <td key={cell.id} className="px-4 py-3.5 align-middle">
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </td>
-                  ))}
-                </tr>
-              ))
+              table.getRowModel().rows.map((row) => {
+                const menuItems = rowContextMenu ? rowContextMenu(row.original) : null;
+                return (
+                  <tr
+                    key={row.id}
+                    className={cn(
+                      'hover:bg-subtle/35 transition-colors duration-150',
+                      row.getIsSelected() && 'bg-brand-soft/60',
+                    )}
+                    onContextMenu={(e) => {
+                      if (!menuItems || menuItems.length === 0) return;
+                      const trigger = e.currentTarget.querySelector<HTMLElement>('[data-row-ctx]');
+                      if (trigger && e.target !== trigger && !trigger.contains(e.target as Node)) {
+                        e.preventDefault();
+                        trigger.dispatchEvent(
+                          new MouseEvent('contextmenu', {
+                            bubbles: true,
+                            cancelable: true,
+                            clientX: e.clientX,
+                            clientY: e.clientY,
+                          }),
+                        );
+                      }
+                    }}
+                  >
+                    {row.getAllCells().map((cell, idx) => (
+                      <td key={cell.id} className="px-4 py-3.5 align-middle">
+                        {idx === 0 && menuItems && menuItems.length > 0 ? (
+                          <ContextMenu aria-label="行快捷操作" items={menuItems} data-row-ctx="">
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </ContextMenu>
+                        ) : (
+                          flexRender(cell.column.columnDef.cell, cell.getContext())
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>

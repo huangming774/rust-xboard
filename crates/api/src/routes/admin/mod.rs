@@ -1,4 +1,5 @@
 pub mod ai;
+pub mod centers;
 pub mod commerce;
 pub mod config;
 pub mod server;
@@ -279,6 +280,7 @@ pub fn admin_openapi_router() -> OpenApiRouter<AppState> {
         .merge(commerce::router())
         .merge(user_content::router())
         .merge(ai::router())
+        .merge(centers::router())
 }
 
 pub fn admin_long_running_openapi_router() -> OpenApiRouter<AppState> {

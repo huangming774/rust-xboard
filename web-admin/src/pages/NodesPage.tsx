@@ -1,3 +1,5 @@
+import { ReadError } from '@/components/Centre';
+import { useConfirm } from '@/components/ui/useConfirm';
 import {
   closestCenter,
   DndContext,
@@ -19,6 +21,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Copy,
   Edit3,
+  Eye,
+  EyeOff,
   GripVertical,
   Plus,
   RotateCcw,
@@ -34,9 +38,11 @@ import {
 } from '@/api/client';
 import { NodeFormDrawer } from '@/components/nodes/NodeFormDrawer';
 import { ActionToolbar } from '@/components/ui/action-toolbar';
+import { BulkActionDock } from '@/components/ui/bulk-action-dock';
 import { Button } from '@/components/ui/button';
-import { Checkbox, Switch } from '@/components/ui/controls';
+import { Checkbox, ContextMenu, Switch } from '@/components/ui/controls';
 import { SearchField, Select } from '@/components/ui/input';
+import { TableSkeletonRows } from '@/components/ui/skeleton';
 import { formatBytes } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/providers/toast';
@@ -110,19 +116,35 @@ function SortableNodeRow({
       <td className="px-3 py-3 font-mono text-xs text-secondary">#{node.id}</td>
 
       <td className="px-3 py-3">
-        <div className="flex items-center gap-2">
-          <span
-            className={cn(
-              'h-2 w-2 rounded-full shrink-0',
-              node.is_online ? 'bg-success' : 'bg-muted',
-            )}
-            title={node.is_online ? '节点在线' : '节点离线'}
-          />
-          <span className="font-medium text-foreground">{node.name}</span>
-          <span className="rounded bg-brand-soft px-1.5 py-0.5 text-[11px] font-semibold text-brand">
-            {node.type.toUpperCase()}
-          </span>
-        </div>
+        <ContextMenu
+          aria-label={`节点 ${node.name} 操作`}
+          items={[
+            { label: '编辑节点', icon: <Edit3 className="h-4 w-4" />, onSelect: () => onEdit(node) },
+            { label: '复制节点', icon: <Copy className="h-4 w-4" />, onSelect: () => onCopy(node.id) },
+            {
+              label: node.show ? '隐藏节点' : '显示节点',
+              icon: node.show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />,
+              onSelect: () => onQuickUpdate(node.id, { show: !node.show }),
+            },
+            { label: '清零节点统计流量', icon: <RotateCcw className="h-4 w-4" />, onSelect: () => onResetTraffic(node.id) },
+            'separator',
+            { label: '删除节点', icon: <Trash2 className="h-4 w-4" />, destructive: true, onSelect: () => onDelete(node.id) },
+          ]}
+        >
+          <div className="flex items-center gap-2 cursor-context-menu">
+            <span
+              className={cn(
+                'h-2 w-2 rounded-full shrink-0',
+                node.is_online ? 'bg-success' : 'bg-muted',
+              )}
+              title={node.is_online ? '节点在线' : '节点离线'}
+            />
+            <span className="font-medium text-foreground">{node.name}</span>
+            <span className="rounded bg-brand-soft px-1.5 py-0.5 text-[11px] font-semibold text-brand">
+              {node.type.toUpperCase()}
+            </span>
+          </div>
+        </ContextMenu>
         {node.groups.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1">
             {node.groups.map((g) => (
@@ -177,6 +199,7 @@ function SortableNodeRow({
 }
 
 export function NodesPage() {
+  const { confirm, dialog } = useConfirm();
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -337,6 +360,21 @@ export function NodesPage() {
     },
   });
 
+  const batchUpdateMutation = useMutation({
+    mutationFn: async (patch: { show?: boolean; enabled?: boolean }) =>
+      unwrapEnvelope(
+        await apiClient.POST('/api/v2/{secure_path}/server/manage/batchUpdate', {
+          params: { path: adminPathParams() },
+          body: { ids: selectedIds, ...patch },
+        }),
+      ),
+    onSuccess: () => {
+      setSelectedIds([]);
+      invalidateNodes();
+      toast.success('已批量更新选中节点状态');
+    },
+  });
+
   const batchResetMutation = useMutation({
     mutationFn: async (ids: number[]) =>
       unwrapEnvelope(
@@ -393,6 +431,7 @@ export function NodesPage() {
 
   return (
     <div className="space-y-5">
+      {dialog}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold text-foreground">代理节点管理</h1>
@@ -427,27 +466,7 @@ export function NodesPage() {
         />
 
         <div className="flex items-center gap-2">
-          {selectedIds.length > 0 && (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => batchResetMutation.mutate(selectedIds)}
-              >
-                批量清零流量 ({selectedIds.length})
-              </Button>
-              <Button
-                type="button"
-                variant="danger"
-                size="sm"
-                onClick={() => batchDeleteMutation.mutate(selectedIds)}
-              >
-                批量删除 ({selectedIds.length})
-              </Button>
-            </>
-          )}
-          <search className="w-full sm:w-60">
+          <search className="w-full sm:w-64">
             <SearchField
               aria-label="搜索节点"
               name="keyword"
@@ -498,12 +517,10 @@ export function NodesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border tabular-nums">
-                {nodesQuery.isLoading ? (
-                  <tr>
-                    <td colSpan={9} className="px-4 py-10 text-center text-secondary">
-                      正在加载节点列表...
-                    </td>
-                  </tr>
+                {nodesQuery.isError ? (
+                  <tr><td colSpan={9}><ReadError query={nodesQuery} /></td></tr>
+                ) : nodesQuery.isLoading ? (
+                  <TableSkeletonRows rows={6} cols={9} />
                 ) : visibleNodes.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="px-4 py-10 text-center text-secondary">
@@ -530,8 +547,8 @@ export function NodesPage() {
                           setDrawerOpen(true);
                         }}
                         onCopy={(id) => copyMutation.mutate(id)}
-                        onResetTraffic={(id) => resetTrafficMutation.mutate(id)}
-                        onDelete={(id) => deleteMutation.mutate(id)}
+                        onResetTraffic={(id) => confirm('清零节点流量', `节点 #${id}，此操作无法撤销。`, () => resetTrafficMutation.mutateAsync(id))}
+                        onDelete={(id) => confirm('删除节点', `节点 #${id}，此操作无法撤销。`, () => deleteMutation.mutateAsync(id))}
                       />
                     ))}
                   </SortableContext>
@@ -541,6 +558,53 @@ export function NodesPage() {
           </DndContext>
         </div>
       </Glass>
+
+      <BulkActionDock
+        count={selectedIds.length}
+        unit="个节点"
+        onClear={() => setSelectedIds([])}
+        actions={[
+          {
+            key: 'show',
+            label: '批量显示',
+            icon: <Eye className="h-3.5 w-3.5" />,
+            loading: batchUpdateMutation.isPending,
+            onClick: () => batchUpdateMutation.mutate({ show: true }),
+          },
+          {
+            key: 'hide',
+            label: '批量隐藏',
+            icon: <EyeOff className="h-3.5 w-3.5" />,
+            loading: batchUpdateMutation.isPending,
+            onClick: () => batchUpdateMutation.mutate({ show: false }),
+          },
+          {
+            key: 'reset',
+            label: '清零流量',
+            icon: <RotateCcw className="h-3.5 w-3.5" />,
+            loading: batchResetMutation.isPending,
+            onClick: () =>
+              confirm(
+                '清零流量',
+                `将对 ${selectedIds.length} 个已选节点执行清零流量。此操作无法撤销。`,
+                () => batchResetMutation.mutateAsync(selectedIds),
+              ),
+          },
+          {
+            key: 'delete',
+            label: '批量删除',
+            variant: 'danger',
+            icon: <Trash2 className="h-3.5 w-3.5" />,
+            loading: batchDeleteMutation.isPending,
+            onClick: () =>
+              confirm(
+                '批量删除',
+                `将永久删除 ${selectedIds.length} 个已选节点。此操作无法撤销。`,
+                () => batchDeleteMutation.mutateAsync(selectedIds),
+              ),
+          },
+        ]}
+      />
 
       <NodeFormDrawer
         open={drawerOpen}

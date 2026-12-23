@@ -1,3 +1,4 @@
+import { QueryFailure } from '@/components/QueryFailure';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, ExternalLink, KeyRound, RefreshCw, Send, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
@@ -156,6 +157,8 @@ export function ProfilePage() {
   const discussLink = commConfigQuery.data?.telegram_discuss_link;
   const sessions = sessionsQuery.data ?? [];
 
+  if (userQuery.isError) return <QueryFailure query={userQuery} />;
+  if (subQuery.isError) return <QueryFailure query={subQuery} />;
   return (
     <div className="space-y-6">
       <div>
@@ -359,7 +362,7 @@ export function ProfilePage() {
           {t('profile.sessionsTitle')}
         </h2>
 
-        {sessions.length === 0 ? (
+        {sessionsQuery.isError ? <QueryFailure query={sessionsQuery} /> : sessions.length === 0 ? (
           <p className="py-4 text-sm text-secondary">{t('common.empty')}</p>
         ) : (
           <div className="divide-y divide-border">

@@ -150,6 +150,7 @@
   --lg-destructive: var(--danger);
   --lg-sidebar-width: 16rem;
   --lg-modal-width: 32rem;
+  --lg-combobox-height: 340px;
 }
 
 .xb-backdrop {
@@ -166,10 +167,32 @@
 .xb-field.lg-input,
 .xb-field.lg-combobox,
 .xb-field.lg-select,
-.xb-field.lg-segmented,
 .xb-field.lg-progress {
   max-width: none;
   width: 100%;
+}
+
+:is(.lg-tab-bar, .lg-segmented, .lg-slider, .lg-switch) {
+  direction: ltr;
+}
+
+.lg-select {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.xb-dropdown .lg-combobox-field input {
+  cursor: pointer;
+  caret-color: transparent;
+  text-overflow: ellipsis;
+}
+
+.xb-dropdown .lg-combobox-field input::selection {
+  background: transparent;
+}
+
+.lg-segmented .lg-tab-text {
+  white-space: nowrap;
 }
 
 .xb-field.lg-select > select {
@@ -189,7 +212,7 @@
   --lg-tab-width: 7.5rem;
 }
 
-.xb-tabs-list > .xb-tabs-select.lg-select {
+.xb-tabs-list > .xb-tabs-select.lg-combobox {
   display: none;
   width: min(100%, 20rem);
 }
@@ -202,7 +225,7 @@
 
 @container admin-tabs (width < 17rem) {
   .xb-tabs-list > .xb-tabs-segments.lg-segmented { display: none; }
-  .xb-tabs-list > .xb-tabs-select.lg-select { display: inline-flex; }
+  .xb-tabs-list > .xb-tabs-select.lg-combobox { display: inline-flex; }
 }
 
 .xb-glass-link:focus-visible {
@@ -329,3 +352,59 @@
 .xb-app-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.48);
 }
+
+/* Liquid Glass Shimmer Skeletons */
+@keyframes xb-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.xb-skeleton {
+  position: relative;
+  overflow: hidden;
+}
+
+.xb-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    color-mix(in srgb, var(--fg) 7%, transparent) 50%,
+    transparent 80%
+  );
+  animation: xb-shimmer 1.75s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xb-skeleton::after {
+    animation: none;
+  }
+}
+
+html[data-reduced-glass="true"] .lg-glass {
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  background-color: color-mix(in srgb, var(--surface) 90%, transparent) !important;
+}
+
+/* Floating Liquid Glass bulk action dock */
+.xb-floating-bulk-dock {
+  position: fixed;
+  inset-inline: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  z-index: 35;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.xb-floating-bulk-dock > * {
+  pointer-events: auto;
+}
+

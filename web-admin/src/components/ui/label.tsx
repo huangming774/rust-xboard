@@ -1,14 +1,13 @@
-import * as LabelPrimitive from '@radix-ui/react-label';
-import type { ComponentPropsWithoutRef } from 'react';
+import type { LabelHTMLAttributes } from 'react';
 import { cn } from '@/lib/utils';
 
-export function Label({
-  className,
-  ...props
-}: ComponentPropsWithoutRef<typeof LabelPrimitive.Root>) {
+export function Label({ className, ...props }: LabelHTMLAttributes<HTMLLabelElement>) {
   return (
-    <LabelPrimitive.Root
-      className={cn('text-xs font-medium text-secondary leading-none', className)}
+    <label
+      className={cn(
+        'text-xs font-medium leading-none text-secondary peer-disabled:cursor-not-allowed peer-disabled:opacity-70',
+        className,
+      )}
       {...props}
     />
   );

@@ -1,3 +1,4 @@
+import { QueryFailure } from '@/components/QueryFailure';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ArrowRight, XCircle } from 'lucide-react';
@@ -5,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { ApiRequestError, apiClient, unwrapEnvelope } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Card, SegmentedControl } from '@/components/ui/controls';
+import { TableRowsSkeleton } from '@/components/ui/skeleton';
 import { formatCents, formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/providers/i18n';
@@ -96,10 +98,8 @@ export function OrdersPage() {
         </div>
       </div>
 
-      {ordersQuery.isLoading ? (
-        <Card className="rounded-2xl p-8 text-sm text-secondary">
-          {t('common.loading')}
-        </Card>
+      {ordersQuery.isError && !ordersQuery.data ? <QueryFailure query={ordersQuery} /> : ordersQuery.isLoading ? (
+        <TableRowsSkeleton rows={5} cols={7} />
       ) : orders.length === 0 ? (
         <Card className="rounded-2xl p-10 text-center text-sm text-secondary">
           {t('common.empty')}

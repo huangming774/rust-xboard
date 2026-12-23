@@ -3,6 +3,7 @@ import { AppWindow, ArrowUpRight, Check, Copy, Globe, MousePointer2 } from 'luci
 import { type ComponentType, type CSSProperties, type PointerEvent, useEffect, useRef, useState } from 'react';
 import { PROTOCOLS } from '@/components/landing/ClientMarquee';
 import { CLIENT_APPS, type ClientApp, PLATFORM_CLIENTS } from '@/components/landing/clients';
+import type { LandingBentoConfig } from '@/lib/site-config';
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -43,14 +44,14 @@ function onTiltEnd(e: PointerEvent<HTMLElement>) {
 
 const cardProps = { onPointerMove: onTilt, onPointerLeave: onTiltEnd, 'data-reveal': '' };
 
-function PlatformCard({ t }: { t: Translate }) {
+function PlatformCard({ t, config }: { t: Translate; config?: LandingBentoConfig }) {
   const [platform, setPlatform] = useState<string>('windows');
   const current = PLATFORM_CLIENTS.find((p) => p.value === platform) ?? PLATFORM_CLIENTS[0];
   return (
     <article className="landing-bento-card landing-bento-platform" {...cardProps}>
       <div className="landing-bento-copy">
-        <h3>{t('landing.platformTitle')}</h3>
-        <p>{t('landing.platformDetail')}</p>
+        <h3>{config?.platform_title?.trim() || t('landing.platformTitle')}</h3>
+        <p>{config?.platform_detail?.trim() || t('landing.platformDetail')}</p>
       </div>
       <div className="landing-platform-scroll">
         <SegmentedControl
@@ -83,7 +84,7 @@ function PlatformCard({ t }: { t: Translate }) {
   );
 }
 
-function ProtocolCard({ t }: { t: Translate }) {
+function ProtocolCard({ t, config }: { t: Translate; config?: LandingBentoConfig }) {
   const [index, setIndex] = useState(0);
   const [display, setDisplay] = useState<string>(PROTOCOLS[0]);
 
@@ -115,8 +116,8 @@ function ProtocolCard({ t }: { t: Translate }) {
   return (
     <article className="landing-bento-card landing-bento-protocol" {...cardProps}>
       <div className="landing-bento-copy">
-        <h3>{t('landing.protocolTitle')}</h3>
-        <p>{t('landing.protocolDetail')}</p>
+        <h3>{config?.protocol_title?.trim() || t('landing.protocolTitle')}</h3>
+        <p>{config?.protocol_detail?.trim() || t('landing.protocolDetail')}</p>
       </div>
       <p className="landing-protocol-current" aria-hidden="true">{display}</p>
       <ul className="landing-protocol-list">
@@ -128,13 +129,13 @@ function ProtocolCard({ t }: { t: Translate }) {
   );
 }
 
-function ImportCard({ t }: { t: Translate }) {
+function ImportCard({ t, config }: { t: Translate; config?: LandingBentoConfig }) {
   const host = typeof window === 'undefined' ? 'example.com' : window.location.host;
   return (
     <article className="landing-bento-card landing-bento-import" {...cardProps}>
       <div className="landing-bento-copy">
-        <h3>{t('landing.importTitle')}</h3>
-        <p>{t('landing.importDetail')}</p>
+        <h3>{config?.import_title?.trim() || t('landing.importTitle')}</h3>
+        <p>{config?.import_detail?.trim() || t('landing.importDetail')}</p>
       </div>
       <div className="landing-import-demo" aria-hidden="true">
         <div className="landing-import-field">
@@ -159,13 +160,16 @@ function ImportCard({ t }: { t: Translate }) {
   );
 }
 
-function UsageCard({ t }: { t: Translate }) {
-  const ratio = USAGE.used / USAGE.total;
+function UsageCard({ t, config }: { t: Translate; config?: LandingBentoConfig }) {
+  const used = config?.demo_used_gb && config.demo_used_gb > 0 ? config.demo_used_gb : USAGE.used;
+  const total = config?.demo_total_gb && config.demo_total_gb > 0 ? config.demo_total_gb : USAGE.total;
+  const days = config?.demo_reset_days && config.demo_reset_days > 0 ? config.demo_reset_days : USAGE.days;
+  const ratio = Math.min(1, used / Math.max(1, total));
   return (
     <article className="landing-bento-card landing-bento-usage" {...cardProps}>
       <div className="landing-bento-copy">
-        <h3>{t('landing.usageTitle')}</h3>
-        <p>{t('landing.usageDetail2')}</p>
+        <h3>{config?.usage_title?.trim() || t('landing.usageTitle')}</h3>
+        <p>{config?.usage_detail?.trim() || t('landing.usageDetail2')}</p>
       </div>
       <figure className="landing-usage-demo">
         <figcaption>{t('landing.usagePreview')}</figcaption>
@@ -181,8 +185,8 @@ function UsageCard({ t }: { t: Translate }) {
             <circle cx="60" cy="60" r="52" className="value" pathLength="100" />
           </svg>
           <p>
-            <strong className="landing-count" style={{ '--to': USAGE.used } as CSSProperties}>{USAGE.used}</strong>
-            <span>/ {USAGE.total} GB</span>
+            <strong className="landing-count" style={{ '--to': used } as CSSProperties}>{used}</strong>
+            <span>/ {total} GB</span>
           </p>
         </div>
         <dl className="landing-usage-stats">
@@ -192,7 +196,7 @@ function UsageCard({ t }: { t: Translate }) {
           </div>
           <div>
             <dt>{t('landing.usageReset')}</dt>
-            <dd>{t('landing.days', { n: USAGE.days })}</dd>
+            <dd>{t('landing.days', { n: days })}</dd>
           </div>
         </dl>
         <ol className="landing-usage-bars" aria-hidden="true">
@@ -205,7 +209,7 @@ function UsageCard({ t }: { t: Translate }) {
   );
 }
 
-export function FeatureBento({ t }: { t: Translate }) {
+export function FeatureBento({ t, config }: { t: Translate; config?: LandingBentoConfig }) {
   const gridRef = useRef<HTMLDivElement>(null);
 
   // Start the one-shot demo animations (ring fill, counter, bars) when the grid scrolls into view.
@@ -229,10 +233,10 @@ export function FeatureBento({ t }: { t: Translate }) {
         <p>{t('landing.bentoDetail')}</p>
       </div>
       <div className="landing-bento-grid" ref={gridRef}>
-        <PlatformCard t={t} />
-        <ProtocolCard t={t} />
-        <ImportCard t={t} />
-        <UsageCard t={t} />
+        <PlatformCard t={t} config={config} />
+        <ProtocolCard t={t} config={config} />
+        <ImportCard t={t} config={config} />
+        <UsageCard t={t} config={config} />
       </div>
     </section>
   );

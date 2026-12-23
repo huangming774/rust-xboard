@@ -1,5 +1,11 @@
 import createClient, { type Middleware } from 'openapi-fetch';
+import {
+  isAdminProtectedUrl,
+  shouldClearAdminSessionOnResponse,
+} from './auth-guard';
 import type { components, paths } from './schema';
+
+export { isAdminProtectedUrl, shouldClearAdminSessionOnResponse };
 
 export type Schemas = components['schemas'];
 
@@ -89,14 +95,26 @@ export class ApiRequestError extends Error {
 
 const authMiddleware: Middleware = {
   async onRequest({ request }) {
+    if (!isAdminProtectedUrl(request.url)) {
+      return request;
+    }
     const session = readStoredAdminAuth();
     if (session?.authData && !request.headers.has('Authorization')) {
       request.headers.set('Authorization', session.authData);
     }
     return request;
   },
-  async onResponse({ response }) {
-    if (response.status === 401 || response.status === 403) {
+  async onResponse({ request, response }) {
+    if (!readStoredAdminAuth()) {
+      return response;
+    }
+    if (
+      shouldClearAdminSessionOnResponse(
+        request.url,
+        response.status,
+        response.headers.get('content-type'),
+      )
+    ) {
       writeStoredAdminAuth(null);
       window.dispatchEvent(new CustomEvent(ADMIN_UNAUTHORIZED_EVENT));
     }

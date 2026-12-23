@@ -97,13 +97,33 @@ impl CaptchaProvider for InMemoryHarness {
         token: &'a str,
         _remote_ip: Option<&'a str>,
     ) -> BoxFuture<'a, AppResult<CaptchaRemoteResult>> {
-        let ok = token == "valid-turnstile-token";
-        Box::pin(async move {
-            Ok(CaptchaRemoteResult {
-                success: ok,
+        let res = if token == "valid-turnstile-token" {
+            CaptchaRemoteResult {
+                success: true,
                 score_bps: None,
-            })
-        })
+                hostname: None,
+                action: None,
+            }
+        } else if let Some(rest) = token.strip_prefix("turnstile:") {
+            let mut hostname = None;
+            let mut action = None;
+            for part in rest.split(';') {
+                if let Some(h) = part.strip_prefix("host=") {
+                    hostname = Some(h.to_string());
+                } else if let Some(a) = part.strip_prefix("action=") {
+                    action = Some(a.to_string());
+                }
+            }
+            CaptchaRemoteResult {
+                success: true,
+                score_bps: None,
+                hostname,
+                action,
+            }
+        } else {
+            CaptchaRemoteResult::default()
+        };
+        Box::pin(async move { Ok(res) })
     }
 
     fn verify_recaptcha<'a>(
@@ -112,12 +132,41 @@ impl CaptchaProvider for InMemoryHarness {
         token: &'a str,
         _remote_ip: Option<&'a str>,
     ) -> BoxFuture<'a, AppResult<CaptchaRemoteResult>> {
-        let (success, score_bps) = match token {
-            "valid-recaptcha-token" => (true, Some(9000)),
-            "low-score-v3-token" => (true, Some(2000)),
-            _ => (false, None),
+        let res = match token {
+            "valid-recaptcha-token" => CaptchaRemoteResult {
+                success: true,
+                score_bps: Some(9000),
+                hostname: None,
+                action: None,
+            },
+            "low-score-v3-token" => CaptchaRemoteResult {
+                success: true,
+                score_bps: Some(2000),
+                hostname: None,
+                action: None,
+            },
+            _ if token.starts_with("v3:") || token.starts_with("v2:") => {
+                let is_v3 = token.starts_with("v3:");
+                let rest = &token[3..];
+                let mut hostname = None;
+                let mut action = None;
+                for part in rest.split(';') {
+                    if let Some(h) = part.strip_prefix("host=") {
+                        hostname = Some(h.to_string());
+                    } else if let Some(a) = part.strip_prefix("action=") {
+                        action = Some(a.to_string());
+                    }
+                }
+                CaptchaRemoteResult {
+                    success: true,
+                    score_bps: if is_v3 { Some(9000) } else { None },
+                    hostname,
+                    action,
+                }
+            }
+            _ => CaptchaRemoteResult::default(),
         };
-        Box::pin(async move { Ok(CaptchaRemoteResult { success, score_bps }) })
+        Box::pin(async move { Ok(res) })
     }
 }
 
@@ -267,6 +316,33 @@ impl PassportStore for InMemoryHarness {
     fn cache_take(&self, key: &str) -> BoxFuture<'_, AppResult<Option<String>>> {
         let k = key.to_string();
         Box::pin(async move { Ok(self.kv_cache.lock().await.remove(&k)) })
+    }
+
+    fn cache_set_nx(&self, key: &str, value: &str, _ttl_secs: u64) -> BoxFuture<'_, AppResult<bool>> {
+        let k = key.to_string();
+        let v = value.to_string();
+        Box::pin(async move {
+            let mut guard = self.kv_cache.lock().await;
+            if guard.contains_key(&k) {
+                return Ok(false);
+            }
+            guard.insert(k, v);
+            Ok(true)
+        })
+    }
+
+    fn cache_incr_with_ttl(&self, key: &str, _ttl_secs: u64) -> BoxFuture<'_, AppResult<i64>> {
+        let k = key.to_string();
+        Box::pin(async move {
+            let mut guard = self.kv_cache.lock().await;
+            let next = guard
+                .get(&k)
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(0)
+                .saturating_add(1);
+            guard.insert(k, next.to_string());
+            Ok(next)
+        })
     }
 
     fn user_exists_by_email(&self, email: &str) -> BoxFuture<'_, AppResult<bool>> {
@@ -1036,4 +1112,234 @@ async fn legacy_login_rehash_lockout_magic_link_and_password_reset_work() {
     )
     .await;
     assert_eq!(st_locked, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn captcha_enforces_hostname_and_action_and_post_captcha_atomic_rate_limit() {
+    let (app, _, harness, settings) = setup_test_app();
+    settings
+        .set("app_url", json!("https://panel.example.com:8443/app"))
+        .await
+        .unwrap();
+    settings.set("captcha_enable", json!(true)).await.unwrap();
+    settings
+        .set("captcha_type", json!("recaptcha-v3"))
+        .await
+        .unwrap();
+    settings
+        .set("recaptcha_v3_secret_key", json!("test-v3-secret"))
+        .await
+        .unwrap();
+    settings.set("email_verify", json!(true)).await.unwrap();
+
+    let ip = "198.51.100.77";
+
+    // 1. Wrong hostname or wrong/missing action must fail AND must not burn per-IP email quota.
+    for i in 0..20 {
+        let token = match i % 3 {
+            0 => "v3:host=attacker.evil;action=send_code",
+            1 => "v3:host=panel.example.com;action=register",
+            _ => "v3:host=panel.example.com",
+        };
+        let (st, _) = post_json(
+            &app,
+            "/api/v1/passport/comm/sendEmailVerify",
+            ip,
+            json!({
+                "email": format!("bot{i}@example.com"),
+                "recaptcha_v3_token": token
+            }),
+        )
+        .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+    }
+
+    // 2. All 15 genuine requests from the same IP still succeed (quota untouched by failed captcha).
+    for i in 0..15 {
+        let (st, _) = post_json(
+            &app,
+            "/api/v1/passport/comm/sendEmailVerify",
+            ip,
+            json!({
+                "email": format!("real{i}@example.com"),
+                "recaptcha_v3_token": "v3:host=panel.example.com;action=send_code"
+            }),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "request #{i} should succeed");
+    }
+
+    // 3. 16th genuine request hits atomic per-IP rate limit -> 429.
+    let (st_rate, _) = post_json(
+        &app,
+        "/api/v1/passport/comm/sendEmailVerify",
+        ip,
+        json!({
+            "email": "real15@example.com",
+            "recaptcha_v3_token": "v3:host=panel.example.com;action=send_code"
+        }),
+    )
+    .await;
+    assert_eq!(st_rate, StatusCode::TOO_MANY_REQUESTS);
+
+    // 4. Register rejects a `send_code` action token and rejects an attacker hostname token.
+    let email_code = harness
+        .kv_cache
+        .lock()
+        .await
+        .get("EMAIL_VERIFY_CODE_real0@example.com")
+        .cloned()
+        .unwrap();
+
+    let (st_wrong_action, _) = post_json(
+        &app,
+        "/api/v1/passport/auth/register",
+        ip,
+        json!({
+            "email": "real0@example.com",
+            "password": "password123",
+            "email_code": email_code,
+            "recaptcha_v3_token": "v3:host=panel.example.com;action=send_code"
+        }),
+    )
+    .await;
+    assert_eq!(st_wrong_action, StatusCode::BAD_REQUEST);
+
+    let (st_wrong_host, _) = post_json(
+        &app,
+        "/api/v1/passport/auth/register",
+        ip,
+        json!({
+            "email": "real0@example.com",
+            "password": "password123",
+            "email_code": email_code,
+            "recaptcha_v3_token": "v3:host=attacker.evil;action=register"
+        }),
+    )
+    .await;
+    assert_eq!(st_wrong_host, StatusCode::BAD_REQUEST);
+
+    // 5. Register succeeds with matching hostname AND action.
+    let (st_ok, _) = post_json(
+        &app,
+        "/api/v1/passport/auth/register",
+        ip,
+        json!({
+            "email": "real0@example.com",
+            "password": "password123",
+            "email_code": email_code,
+            "recaptcha_v3_token": "v3:host=panel.example.com;action=register"
+        }),
+    )
+    .await;
+    assert_eq!(st_ok, StatusCode::OK);
+
+    // 6. Turnstile rejects mismatched hostname and mismatched explicit action, accepts valid host.
+    settings
+        .set("captcha_type", json!("turnstile"))
+        .await
+        .unwrap();
+    settings
+        .set("turnstile_secret_key", json!("test-ts-secret"))
+        .await
+        .unwrap();
+    let code2 = harness
+        .kv_cache
+        .lock()
+        .await
+        .get("EMAIL_VERIFY_CODE_real1@example.com")
+        .cloned()
+        .unwrap();
+
+    let (st_ts_bad_host, _) = post_json(
+        &app,
+        "/api/v1/passport/auth/register",
+        "198.51.100.78",
+        json!({
+            "email": "real1@example.com",
+            "password": "password123",
+            "email_code": code2,
+            "turnstile_token": "turnstile:host=attacker.evil;action=register"
+        }),
+    )
+    .await;
+    assert_eq!(st_ts_bad_host, StatusCode::BAD_REQUEST);
+
+    let (st_ts_bad_action, _) = post_json(
+        &app,
+        "/api/v1/passport/auth/register",
+        "198.51.100.78",
+        json!({
+            "email": "real1@example.com",
+            "password": "password123",
+            "email_code": code2,
+            "turnstile_token": "turnstile:host=panel.example.com;action=send_code"
+        }),
+    )
+    .await;
+    assert_eq!(st_ts_bad_action, StatusCode::BAD_REQUEST);
+
+    let (st_ts_ok, _) = post_json(
+        &app,
+        "/api/v1/passport/auth/register",
+        "198.51.100.78",
+        json!({
+            "email": "real1@example.com",
+            "password": "password123",
+            "email_code": code2,
+            "turnstile_token": "turnstile:host=panel.example.com"
+        }),
+    )
+    .await;
+    assert_eq!(st_ts_ok, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn login_with_mail_link_enforces_cooldown_and_per_ip_rate_limit() {
+    let (app, _, _, settings) = setup_test_app();
+    settings
+        .set("login_with_mail_link_enable", json!(true))
+        .await
+        .unwrap();
+
+    let ip = "198.51.100.88";
+    let (st1, _) = post_json(
+        &app,
+        "/api/v1/passport/auth/loginWithMailLink",
+        ip,
+        json!({"email": "cooldown@example.com"}),
+    )
+    .await;
+    assert_eq!(st1, StatusCode::OK);
+
+    // Immediate repeat for same email hits atomic 60s cooldown -> 429
+    let (st_dup, _) = post_json(
+        &app,
+        "/api/v1/passport/auth/loginWithMailLink",
+        ip,
+        json!({"email": "cooldown@example.com"}),
+    )
+    .await;
+    assert_eq!(st_dup, StatusCode::TOO_MANY_REQUESTS);
+
+    // Exhaust remaining IP quota (already used 2 hits on this IP -> 13 more succeed, then 429)
+    for i in 0..13 {
+        let (st, _) = post_json(
+            &app,
+            "/api/v1/passport/auth/loginWithMailLink",
+            ip,
+            json!({"email": format!("ml{i}@example.com")}),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+    }
+
+    let (st_ip_limit, _) = post_json(
+        &app,
+        "/api/v1/passport/auth/loginWithMailLink",
+        ip,
+        json!({"email": "ml-over@example.com"}),
+    )
+    .await;
+    assert_eq!(st_ip_limit, StatusCode::TOO_MANY_REQUESTS);
 }

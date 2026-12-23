@@ -21,7 +21,9 @@ use crate::db::{
 use crate::error::{AppError, AppResult};
 use crate::models::{Plan, User, normalize_email};
 use crate::security::{sanitize_relative_redirect, validate_public_http_url};
-use crate::services::captcha::{CaptchaPayload, CaptchaService};
+use crate::services::captcha::{
+    CAPTCHA_ACTION_REGISTER, CAPTCHA_ACTION_SEND_CODE, CaptchaPayload, CaptchaService,
+};
 use crate::services::guest::{get_email_whitelist_suffixes, plan_transfer_to_bytes};
 use crate::services::mail::{MailService, SendMailRequest};
 use crate::services::{
@@ -583,36 +585,29 @@ impl PassportService {
     ) -> AppResult<bool> {
         let email = Self::validate_email_input(&req.email)?;
 
-        // Per-IP email verification send rate limit (`H1`)
-        if let Some(ip) = client_ip.filter(|s| !s.trim().is_empty()) {
-            let ip_key = cache_keys::send_email_ip_limit(ip);
-            let sent = self
-                .store
-                .cache_get(&ip_key)
-                .await?
-                .and_then(|v| v.parse::<i64>().ok())
-                .unwrap_or(0);
-            if sent >= MAX_SEND_EMAIL_PER_IP {
-                return Err(AppError::TooManyRequests(
-                    "Email verification code has been sent too frequently, please try again later"
-                        .to_string(),
-                ));
-            }
-            let _ = self
-                .store
-                .cache_set(&ip_key, &(sent + 1).to_string(), 600)
-                .await;
-        }
-
-        // Risk-control 1: Human captcha verification
+        // Risk-control 1: Human captcha verification FIRST so tokenless bots cannot exhaust
+        // shared-IP email send quota before passing human verification.
         self.captcha
             .verify(&CaptchaPayload {
                 turnstile_token: req.turnstile_token.clone(),
                 recaptcha_data: req.recaptcha_data.clone(),
                 recaptcha_v3_token: req.recaptcha_v3_token.clone(),
                 remote_ip: client_ip.map(str::to_string),
+                expected_action: Some(CAPTCHA_ACTION_SEND_CODE.to_string()),
             })
             .await?;
+
+        // Risk-control 2: Atomic fixed-window per-IP email verification send rate limit (`H1`)
+        if let Some(ip) = client_ip.filter(|s| !s.trim().is_empty()) {
+            let ip_key = cache_keys::send_email_ip_limit(ip);
+            let sent = self.store.cache_incr_with_ttl(&ip_key, 600).await?;
+            if sent > MAX_SEND_EMAIL_PER_IP {
+                return Err(AppError::TooManyRequests(
+                    "Email verification code has been sent too frequently, please try again later"
+                        .to_string(),
+                ));
+            }
+        }
 
         // Risk-control 2: Email suffix whitelist (bypassed for already-registered users resetting password)
         if self.settings.get_bool("email_whitelist_enable", false).await? {
@@ -728,6 +723,7 @@ impl PassportService {
                 recaptcha_data: req.recaptcha_data.clone(),
                 recaptcha_v3_token: req.recaptcha_v3_token.clone(),
                 remote_ip: client_ip.map(str::to_string),
+                expected_action: Some(CAPTCHA_ACTION_REGISTER.to_string()),
             })
             .await?;
 
@@ -1151,6 +1147,7 @@ impl PassportService {
         &self,
         req: &MailLinkRequest,
         fallback_origin: Option<&str>,
+        client_ip: Option<&str>,
     ) -> AppResult<bool> {
         let email = Self::validate_email_input(&req.email)?;
 
@@ -1162,8 +1159,22 @@ impl PassportService {
             return Err(AppError::NotFound("Not Found".to_string()));
         }
 
+        if let Some(ip) = client_ip.filter(|s| !s.trim().is_empty()) {
+            let ip_key = cache_keys::send_email_ip_limit(ip);
+            let sent = self.store.cache_incr_with_ttl(&ip_key, 600).await?;
+            if sent > MAX_SEND_EMAIL_PER_IP {
+                return Err(AppError::TooManyRequests(
+                    "Sending frequently, please try again later".to_string(),
+                ));
+            }
+        }
+
         let cooldown_key = cache_keys::last_send_login_with_mail_link(&email);
-        if self.store.cache_get(&cooldown_key).await?.is_some() {
+        let acquired = self
+            .store
+            .cache_set_nx(&cooldown_key, &Utc::now().timestamp().to_string(), 60)
+            .await?;
+        if !acquired {
             return Err(AppError::TooManyRequests(
                 "Sending frequently, please try again later".to_string(),
             ));
@@ -1179,9 +1190,6 @@ impl PassportService {
         self.store
             .cache_set(&cache_keys::temp_token(&code), &user.id.to_string(), 300)
             .await?;
-        self.store
-            .cache_set(&cooldown_key, &Utc::now().timestamp().to_string(), 60)
-            .await?;
 
         let target_redirect = sanitize_relative_redirect(req.redirect.as_deref());
         let encoded_redirect: String =
@@ -1194,7 +1202,7 @@ impl PassportService {
         vars.insert("link".to_string(), link);
         vars.insert("url".to_string(), base_url);
 
-        let _ = self
+        if let Err(err) = self
             .mail
             .send_email(SendMailRequest {
                 email: user.email,
@@ -1202,7 +1210,11 @@ impl PassportService {
                 template_name: "mailLogin".to_string(),
                 template_vars: vars,
             })
-            .await?;
+            .await
+        {
+            let _ = self.store.cache_del(&cooldown_key).await;
+            return Err(err);
+        }
 
         Ok(true)
     }

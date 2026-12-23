@@ -7,7 +7,9 @@ import portraitMobile from '@/assets/landing-portrait-mobile.webp';
 import { CLIENT_APPS } from '@/components/landing/clients';
 import { SignalField, type SignalLayout } from '@/components/landing/SignalField';
 import { TypewriterText } from '@/components/landing/TypewriterText';
+import { isSafeUrl, resolveLandingForLocale } from '@/lib/site-config';
 import { useI18n } from '@/providers/i18n';
+import { useTheme } from '@/providers/theme';
 import { TopControls } from './TopControls';
 import './AuthShell.css';
 
@@ -120,7 +122,16 @@ function BrandMark({ logo }: { logo?: string | null }) {
 
 /** Shared stage for register / forgot-password, matching the landing page's night palette. */
 export function AuthShell({ appName = 'Xboard', appDescription, logo, children }: AuthShellProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const { siteConfig } = useTheme();
+  const landingCfg = resolveLandingForLocale(siteConfig.landing, locale);
+  const heroTitle = landingCfg.hero?.title?.trim() || t('landing.title');
+  const heroImg = isSafeUrl(landingCfg.hero?.hero_image_url) ? landingCfg.hero!.hero_image_url! : portrait;
+  const heroMobileImg = isSafeUrl(landingCfg.hero?.hero_mobile_image_url)
+    ? landingCfg.hero!.hero_mobile_image_url!
+    : isSafeUrl(landingCfg.hero?.hero_image_url)
+      ? landingCfg.hero!.hero_image_url!
+      : portraitMobile;
   const stageRef = useRef<HTMLDivElement>(null);
   const parallaxFrame = useRef(0);
 
@@ -142,12 +153,12 @@ export function AuthShell({ appName = 'Xboard', appDescription, logo, children }
     <div className="auth-stage" ref={stageRef} onPointerMove={onStagePointer} data-theme="dark">
       <aside className="auth-showcase" aria-hidden="true">
         <picture className="auth-art">
-          <source media="(max-width: 959px)" srcSet={portraitMobile} />
-          <img data-glisse-backdrop="" src={portrait} alt="" width="1672" height="941" />
+          <source media="(max-width: 959px)" srcSet={heroMobileImg} />
+          <img data-glisse-backdrop="" src={heroImg} alt="" width="1672" height="941" />
         </picture>
         <SignalField className="auth-signals" layout={AUTH_LAYOUT} />
         <div className="auth-showcase-copy">
-          <p className="auth-showcase-title"><TypewriterText text={t('landing.title')} mutedLines={[0]} /></p>
+          <p className="auth-showcase-title"><TypewriterText key={heroTitle} text={heroTitle} mutedLines={[0]} /></p>
           <p className="auth-showcase-detail">{appDescription || t('plan.subtitle')}</p>
           <div className="auth-clients">
             <span className="auth-client-stack">

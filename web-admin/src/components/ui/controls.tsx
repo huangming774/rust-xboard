@@ -1,16 +1,22 @@
 import {
   Checkbox as GlassCheckbox,
+  Combobox as GlassCombobox,
+  ContextMenu as GlassContextMenu,
   Glass,
+  Menu as GlassMenu,
   Progress as GlassProgress,
   SegmentedControl as GlassSegmentedControl,
-  Select as GlassSelect,
+  Slider as GlassSlider,
+  Stepper as GlassStepper,
   Switch as GlassSwitch,
+  TabBar as GlassTabBar,
 } from 'glisse';
 import {
   Children,
   createContext,
   isValidElement,
   useContext,
+  useEffect,
   useState,
   type ComponentPropsWithoutRef,
   type CSSProperties,
@@ -22,6 +28,11 @@ import { cn } from '@/lib/utils';
 
 export const Switch = GlassSwitch;
 export const Checkbox = GlassCheckbox;
+export const Slider = GlassSlider;
+export const Stepper = GlassStepper;
+export const Menu = GlassMenu;
+export const ContextMenu = GlassContextMenu;
+export const TabBar = GlassTabBar;
 
 export type ProgressTone = 'brand' | 'warning' | 'danger' | 'success';
 const TONE_FILL: Record<ProgressTone, string> = {
@@ -123,12 +134,15 @@ export function TabsList({ className, children: _children, 'aria-label': label =
         value={context.value}
         onValueChange={context.onValueChange}
       />
-      <GlassSelect
+      <GlassCombobox
         aria-label={label}
-        className="xb-tabs-select"
+        className="xb-tabs-select xb-dropdown"
+        readOnly
         items={context.items}
         value={context.value}
-        onValueChange={context.onValueChange}
+        onValueChange={(next) => {
+          if (next) context.onValueChange(next);
+        }}
       />
     </div>
   );
@@ -164,15 +178,96 @@ export function SegmentedControl<T extends string>({
   items,
   value,
   onValueChange,
+  className,
+  style,
   ...props
 }: Omit<ComponentPropsWithoutRef<typeof GlassSegmentedControl>, 'items' | 'value' | 'defaultValue' | 'onValueChange'> & {
   items: readonly SegmentedItem<T>[];
   value: T;
   onValueChange: (next: T) => void;
 }) {
-  return (
+  const [hostEl, setHostEl] = useState<HTMLDivElement | null>(null);
+  const [wrapEl, setWrapEl] = useState<HTMLDivElement | null>(null);
+  const isFullWidth = Boolean(className && /\b(xb-field|w-full)\b/.test(className));
+  const hasExplicitTabWidth = Boolean(
+    style && '--lg-tab-width' in (style as Record<string, unknown>),
+  );
+  const itemsSignature = items
+    .map((item) => `${item.value}:${typeof item.label === 'string' ? item.label : ''}`)
+    .join('\0');
+  const [tabWidth, setTabWidth] = useState<number | null>(null);
+
+  useEffect(() => {
+    const targetEl = isFullWidth ? wrapEl : hostEl;
+    if (hasExplicitTabWidth || !targetEl || items.length === 0) {
+      setTabWidth(null);
+      return;
+    }
+
+    const measure = () => {
+      if (isFullWidth) {
+        if (!wrapEl) return;
+        const innerWidth = wrapEl.clientWidth;
+        if (innerWidth > 0) {
+          setTabWidth(innerWidth / items.length);
+        }
+        return;
+      }
+
+      if (!hostEl) return;
+      const labelNodes = hostEl.querySelectorAll<HTMLElement>('.lg-tab-labels .lg-tab-text');
+      let maxLabelWidth = 0;
+      labelNodes.forEach((node) => {
+        maxLabelWidth = Math.max(maxLabelWidth, node.scrollWidth);
+      });
+      if (maxLabelWidth > 0) {
+        setTabWidth(Math.max(84, Math.ceil(maxLabelWidth) + 28));
+      }
+    };
+
+    measure();
+    const rafId = requestAnimationFrame(measure);
+    let roRafId = 0;
+
+    const resizeObserver = new ResizeObserver(() => {
+      cancelAnimationFrame(roRafId);
+      roRafId = requestAnimationFrame(measure);
+    });
+    resizeObserver.observe(targetEl);
+
+    const dialog = targetEl.closest('dialog');
+    let dialogObserver: MutationObserver | null = null;
+    if (dialog) {
+      dialogObserver = new MutationObserver(() => {
+        measure();
+        requestAnimationFrame(measure);
+      });
+      dialogObserver.observe(dialog, { attributes: true, attributeFilter: ['open'] });
+    }
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      cancelAnimationFrame(roRafId);
+      resizeObserver.disconnect();
+      dialogObserver?.disconnect();
+    };
+  }, [hasExplicitTabWidth, hostEl, isFullWidth, items.length, itemsSignature, wrapEl]);
+
+  const mergedStyle =
+    tabWidth !== null
+      ? ({ ...style, '--lg-tab-width': `${tabWidth}px` } as CSSProperties)
+      : style;
+
+  const strippedClassName = isFullWidth
+    ? className?.replace(/\b(xb-field|w-full)\b/g, '').trim() || undefined
+    : className?.replace(/\bmax-w-full\b/g, '').trim() || undefined;
+
+  const control = (
     <GlassSegmentedControl
+      ref={setHostEl}
       {...props}
+      className={isFullWidth ? undefined : strippedClassName}
+      style={mergedStyle}
       items={items.map((item) => ({ value: item.value, label: item.label, disabled: item.disabled }))}
       value={value}
       onValueChange={(next) => {
@@ -181,6 +276,16 @@ export function SegmentedControl<T extends string>({
       }}
     />
   );
+
+  if (isFullWidth) {
+    return (
+      <div ref={setWrapEl} className={cn('block w-full min-w-0', strippedClassName)}>
+        {control}
+      </div>
+    );
+  }
+
+  return control;
 }
 
 export function Card({ className, variant = 'regular', ...props }: ComponentPropsWithoutRef<typeof Glass>) {

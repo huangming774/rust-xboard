@@ -130,7 +130,22 @@ export function SettingsPage() {
   const saveConfigMutation = useMutation({
     mutationFn: async (keys: string[]) => {
       const payload: Record<string, unknown> = {};
+      if (keys.includes('captcha_enable') && asBool(formState.captcha_enable)) {
+        const kind = asStr(formState.captcha_type, 'turnstile');
+        const prefix = kind === 'recaptcha-v3' ? 'recaptcha_v3' : kind;
+        const secret = kind === 'recaptcha' ? 'recaptcha_key' : prefix + '_secret_key';
+        if (!asStr(formState[prefix + '_site_key']).trim() || !asStr(formState[secret]).trim()) {
+          throw new ApiRequestError('请填写所选人机验证服务的 Site Key 和 Secret Key');
+        }
+        if (kind === 'recaptcha-v3') {
+          const score = asStr(formState.recaptcha_v3_score_threshold, '0.5').trim();
+          if (!score || !Number.isFinite(Number(score)) || Number(score) < 0 || Number(score) > 1) {
+            throw new ApiRequestError('v3 最低分数应在 0 到 1 之间');
+          }
+        }
+      }
       for (const k of keys) {
+        if (k === 'secure_path' && formState[k] === readSection(configQuery.data, 'safe')[k]) continue;
         if (k === 'email_whitelist_suffix') {
           payload[k] = asStr(formState.email_whitelist_suffix_text)
             .split(',')
@@ -151,13 +166,14 @@ export function SettingsPage() {
           body: payload,
         }),
       );
-      if (keys.includes('secure_path') && typeof formState.secure_path === 'string') {
+      if ('secure_path' in payload && typeof formState.secure_path === 'string') {
         setSecurePath(formState.secure_path);
       }
       return ok;
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'config'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'site-currency'] });
       toast.success('系统配置已保存并热更新');
     },
     onError: (err) => {
@@ -553,6 +569,23 @@ export function SettingsPage() {
                 onChange={(e) => setField('recaptcha_key', e.target.value)}
               />
             </div>
+            {formState.captcha_type === 'recaptcha-v3' && <>
+              <div className="space-y-1.5">
+                <Label htmlFor="v3-site">reCAPTCHA v3 Site Key</Label>
+                <Input id="v3-site" value={asStr(formState.recaptcha_v3_site_key)}
+                  onChange={(e) => setField('recaptcha_v3_site_key', e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="v3-secret">reCAPTCHA v3 Secret Key</Label>
+                <Input id="v3-secret" type="password" value={asStr(formState.recaptcha_v3_secret_key)}
+                  onChange={(e) => setField('recaptcha_v3_secret_key', e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="v3-score">v3 最低分数（0–1）</Label>
+                <Input id="v3-score" type="number" min="0" max="1" step="0.05" value={asStr(formState.recaptcha_v3_score_threshold, '0.5')}
+                  onChange={(e) => setField('recaptcha_v3_score_threshold', e.target.value)} />
+              </div>
+            </>}
           </div>
 
           <div className="flex flex-wrap gap-6 border-t border-border pt-4">
@@ -602,6 +635,7 @@ export function SettingsPage() {
                   'turnstile_secret_key',
                   'recaptcha_site_key',
                   'recaptcha_key',
+                  'recaptcha_v3_site_key', 'recaptcha_v3_secret_key', 'recaptcha_v3_score_threshold',
                   'password_limit_enable',
                 ])
               }

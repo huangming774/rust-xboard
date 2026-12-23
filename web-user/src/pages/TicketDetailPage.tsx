@@ -1,3 +1,4 @@
+import { QueryFailure } from '@/components/QueryFailure';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Lock, Send } from 'lucide-react';
@@ -126,7 +127,7 @@ export function TicketDetailPage({ ticketId: ticketIdProp }: { ticketId?: number
         )}
       </div>
 
-      {ticketQuery.isLoading || !ticket ? (
+      {ticketQuery.isError && !ticketQuery.data ? <QueryFailure query={ticketQuery} /> : ticketQuery.isLoading || !ticket ? (
         <Card className="rounded-2xl p-8 text-sm text-secondary">{t('common.loading')}</Card>
       ) : (
         <Card className="flex flex-col rounded-2xl">

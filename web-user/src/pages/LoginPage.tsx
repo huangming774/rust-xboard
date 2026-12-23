@@ -105,9 +105,11 @@ export function LoginPage() {
 
   return (
     <LoginShell
+      appName={guestConfig.data?.app_name}
       description={guestConfig.data?.app_description}
       logo={guestConfig.data?.logo}
     >
+      <title>{`${guestConfig.data?.app_name || 'Xboard'} | ${t('auth.signInTitle')}`}</title>
       <div className="mb-7">
         <h1 className="text-2xl sm:text-[1.75rem] font-bold tracking-tight text-foreground">
           {t('auth.signInTitle')}

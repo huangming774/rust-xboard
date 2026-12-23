@@ -1,3 +1,5 @@
+import { useCaptcha } from '@/components/useCaptcha';
+import { QueryFailure } from '@/components/QueryFailure';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
@@ -28,6 +30,7 @@ export function ForgotPasswordPage() {
     queryFn: async () => unwrapEnvelope(await apiClient.GET('/api/v1/guest/comm/config')),
     staleTime: 300_000,
   });
+  const captcha = useCaptcha(guestConfig.data, 'send_code');
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -41,7 +44,7 @@ export function ForgotPasswordPage() {
     mutationFn: async () =>
       unwrapEnvelope(
         await apiClient.POST('/api/v1/passport/comm/sendEmailVerify', {
-          body: { email: email.trim() },
+          body: { ...await captcha.consume('send_code'), email: email.trim() },
         }),
       ),
     onSuccess: () => {
@@ -88,16 +91,18 @@ export function ForgotPasswordPage() {
 
   return (
     <AuthShell
+      appName={guestConfig.data?.app_name}
       appDescription={guestConfig.data?.app_description}
       logo={guestConfig.data?.logo}
     >
-      <title>{`Xboard | ${t('auth.forgotTitle')}`}</title>
+      <title>{`${guestConfig.data?.app_name || 'Xboard'} | ${t('auth.forgotTitle')}`}</title>
 
       <div className="auth-heading">
         <h1>{t('auth.forgotTitle')}</h1>
         <p>{t('auth.forgotSubtitle')}</p>
       </div>
 
+      {guestConfig.isError && <QueryFailure query={guestConfig} />}
       <form onSubmit={handleSubmit} className="auth-form">
         <div className="auth-field">
           <Label htmlFor="forgot-email">{t('auth.email')}</Label>
@@ -115,6 +120,8 @@ export function ForgotPasswordPage() {
             placeholder={t('auth.emailPlaceholder')}
           />
         </div>
+
+        {captcha.field}
 
         <div className="auth-field">
           <Label htmlFor="forgot-code">{t('auth.emailCode')}</Label>
@@ -136,7 +143,7 @@ export function ForgotPasswordPage() {
               variant="outline"
               size="lg"
               loading={sendCodeMutation.isPending}
-              disabled={!email.trim() || cooldown > 0}
+              disabled={!email.trim() || cooldown > 0 || !captcha.ready}
               onClick={() => sendCodeMutation.mutate()}
               className="shrink-0 tabular-nums"
             >

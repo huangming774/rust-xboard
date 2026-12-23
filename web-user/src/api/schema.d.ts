@@ -828,6 +828,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/user/order/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["order_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/order/save": {
         parameters: {
             query?: never;
@@ -922,6 +938,22 @@ export interface paths {
         };
         /** `GET /api/v1/user/stat/getTrafficLog` — Current month per-rate user traffic logs. */
         get: operations["stat_get_traffic_log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/stat/trafficTrend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["user_traffic_trend"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1556,6 +1588,38 @@ export interface paths {
         get: operations["gift_card_usages_get"];
         put?: never;
         post: operations["gift_card_usages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/insights/cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["node_expense"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/insights/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["business_report"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2922,6 +2986,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/{secure_path}/system/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["operations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/{secure_path}/system/redisCache": {
         parameters: {
             query?: never;
@@ -2932,6 +3012,22 @@ export interface paths {
         get: operations["system_get_redis_cache"];
         put?: never;
         post: operations["system_toggle_redis_cache"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/system/retryJob": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retry_job"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4138,6 +4234,22 @@ export interface components {
             status: string;
         };
         /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_BusinessReport: {
+            data?: {
+                channels: components["schemas"]["ChannelStats"][];
+                entries: components["schemas"]["CostEntry"][];
+                expiring: components["schemas"]["ExpiringAccount"][];
+                nodes: components["schemas"]["NodeCost"][];
+                plans: components["schemas"]["PlanSales"][];
+                summary: components["schemas"]["ReportSummary"];
+                symbol: string;
+                trend: components["schemas"]["RevenuePoint"][];
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
         ApiEnvelope_CheckLoginResponse: {
             data?: {
                 is_admin?: boolean | null;
@@ -4286,8 +4398,10 @@ export interface components {
             /** @description Public site configuration returned by `GET /api/v1/guest/comm/config`. */
             data?: {
                 app_description?: string | null;
+                app_name: string;
                 app_url?: string | null;
                 captcha_type: string;
+                currency_symbol: string;
                 email_whitelist_suffix: components["schemas"]["EmailWhitelistField"];
                 /** Format: int32 */
                 is_captcha: number;
@@ -4304,6 +4418,11 @@ export interface components {
                 recaptcha_site_key?: string | null;
                 recaptcha_v3_score_threshold: unknown;
                 recaptcha_v3_site_key?: string | null;
+                /**
+                 * @description Public branding, palette, backdrop, and landing-page visual customization JSON
+                 *     for the active frontend theme (`theme_<active>_config`).
+                 */
+                theme_config?: unknown;
                 tos_url?: string | null;
                 turnstile_site_key?: string | null;
             };
@@ -4390,6 +4509,27 @@ export interface components {
             status: string;
         };
         /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_OperationsOverview: {
+            data?: {
+                details?: components["schemas"]["MonitorDetails"] | null;
+                pool_idle: number;
+                /** Format: int32 */
+                pool_limit: number;
+                /** Format: int32 */
+                pool_size: number;
+                /** Format: double */
+                postgres_ms?: number | null;
+                redis_cluster: boolean;
+                /** Format: double */
+                redis_ms?: number | null;
+                redis_state: string;
+                routes: components["schemas"]["RouteLatency"][];
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
         ApiEnvelope_OrderDto: {
             /** @description Order response DTO aligned 1:1 with `App\Http\Resources\OrderResource`. */
             data?: {
@@ -4444,6 +4584,32 @@ export interface components {
                 updated_at: number;
                 /** Format: int64 */
                 user_id: number;
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_OrderQuote: {
+            data?: {
+                /** Format: int64 */
+                balance_amount?: number | null;
+                /** Format: int64 */
+                base_amount: number;
+                /** Format: int64 */
+                coupon_discount: number;
+                /** Format: int64 */
+                discount_amount?: number | null;
+                /** Format: int64 */
+                member_discount: number;
+                /** Format: int32 */
+                order_type: number;
+                /** Format: int64 */
+                surplus_amount?: number | null;
+                /** Format: int64 */
+                surplus_credit?: number | null;
+                /** Format: int64 */
+                total_amount: number;
             };
             error?: unknown;
             message: string;
@@ -5676,6 +5842,20 @@ export interface components {
             status: string;
         };
         /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_Vec_TrafficDay: {
+            data?: {
+                /** Format: date */
+                day: string;
+                /** Format: int64 */
+                download: number;
+                /** Format: int64 */
+                upload: number;
+            }[];
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
         ApiEnvelope_Vec_TrafficLogDto: {
             data?: {
                 /** Format: int64 */
@@ -5762,11 +5942,38 @@ export interface components {
             /** @description 32-char subscription token (`user.token`) */
             token: string;
         };
+        Availability: {
+            /** Format: int64 */
+            online: number;
+            /** Format: int64 */
+            samples: number;
+            /** Format: int64 */
+            server_id: number;
+        };
+        BusinessReport: {
+            channels: components["schemas"]["ChannelStats"][];
+            entries: components["schemas"]["CostEntry"][];
+            expiring: components["schemas"]["ExpiringAccount"][];
+            nodes: components["schemas"]["NodeCost"][];
+            plans: components["schemas"]["PlanSales"][];
+            summary: components["schemas"]["ReportSummary"];
+            symbol: string;
+            trend: components["schemas"]["RevenuePoint"][];
+        };
         /** @description Capacity display field in `PlanResource`: integer remaining/limit, `"Sold out"`, or `null`. */
         CapacityLimitDisplay: number | string;
         ChangePasswordRequest: {
             new_password: string;
             old_password: string;
+        };
+        ChannelStats: {
+            /** Format: int64 */
+            attempts: number;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** Format: int64 */
+            paid: number;
         };
         CheckLoginResponse: {
             is_admin?: boolean | null;
@@ -5783,6 +5990,14 @@ export interface components {
             /** Format: int64 */
             order_amount: number;
             trade_no: string;
+        };
+        CostEntry: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: date */
+            booked_on: string;
+            /** Format: int64 */
+            server_id: number;
         };
         /** @description Request payload for `POST /api/v1/user/coupon/check`. */
         CouponCheckRequest: {
@@ -5854,6 +6069,13 @@ export interface components {
          *     returns `0` when disabled, or `["gmail.com", ...]` when enabled (`Guest\CommController@config`).
          */
         EmailWhitelistField: number | string[];
+        ExpiringAccount: {
+            email: string;
+            /** Format: date-time */
+            expired_at: string;
+            /** Format: int64 */
+            id: number;
+        };
         FailedJobDto: {
             exception: string;
             /** Format: int64 */
@@ -5870,6 +6092,17 @@ export interface components {
             page_size: number;
             /** Format: int64 */
             total: number;
+        };
+        FailedTask: {
+            /** Format: int32 */
+            attempts: number;
+            cause: string;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            retryable: boolean;
+            /** Format: date-time */
+            updated_at: string;
         };
         FilterItem: {
             id: string;
@@ -6171,8 +6404,10 @@ export interface components {
         /** @description Public site configuration returned by `GET /api/v1/guest/comm/config`. */
         GuestCommConfig: {
             app_description?: string | null;
+            app_name: string;
             app_url?: string | null;
             captcha_type: string;
+            currency_symbol: string;
             email_whitelist_suffix: components["schemas"]["EmailWhitelistField"];
             /** Format: int32 */
             is_captcha: number;
@@ -6189,6 +6424,11 @@ export interface components {
             recaptcha_site_key?: string | null;
             recaptcha_v3_score_threshold: unknown;
             recaptcha_v3_site_key?: string | null;
+            /**
+             * @description Public branding, palette, backdrop, and landing-page visual customization JSON
+             *     for the active frontend theme (`theme_<active>_config`).
+             */
+            theme_config?: unknown;
             tos_url?: string | null;
             turnstile_site_key?: string | null;
         };
@@ -6202,6 +6442,19 @@ export interface components {
         };
         IdsRequest: {
             ids: number[];
+        };
+        Incident: {
+            /** Format: date-time */
+            closed_at?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            opened_at: string;
+            reason: string;
+            resolution?: string | null;
+            /** Format: int64 */
+            server_id: number;
+            server_name: string;
         };
         InviteCodeDto: {
             code: string;
@@ -6253,6 +6506,29 @@ export interface components {
         LegacyAppVersionDto: {
             download_url?: string | null;
             version?: string | null;
+        };
+        LiveNode: {
+            averaged: boolean;
+            /** Format: double */
+            cpu?: number | null;
+            /** Format: double */
+            disk?: number | null;
+            /** Format: int64 */
+            id: number;
+            initializing: boolean;
+            issue?: string | null;
+            /** Format: int64 */
+            last_seen?: number | null;
+            /** Format: double */
+            memory?: number | null;
+            name: string;
+            online: boolean;
+            /** Format: double */
+            rx?: number | null;
+            /** Format: int64 */
+            sample_at?: number | null;
+            /** Format: double */
+            tx?: number | null;
         };
         /** @description Request body for `POST /passport/auth/login`. */
         LoginRequest: {
@@ -6339,6 +6615,26 @@ export interface components {
             windows_download_url?: string | null;
             windows_version?: string | null;
         };
+        MonitorDetails: {
+            availability: components["schemas"]["Availability"][];
+            email: boolean;
+            failed: components["schemas"]["FailedTask"][];
+            incidents: components["schemas"]["Incident"][];
+            nodes: components["schemas"]["LiveNode"][];
+            queues: components["schemas"]["QueueInfo"][];
+            telegram: boolean;
+            webhook: boolean;
+        };
+        NodeCost: {
+            /** Format: int64 */
+            bytes: number;
+            /** Format: int64 */
+            cost?: number | null;
+            current_node: boolean;
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
         NoticeDto: {
             content: string;
             /** Format: int64 */
@@ -6367,6 +6663,21 @@ export interface components {
             show?: boolean | null;
             tags?: string[];
             title: string;
+        };
+        OperationsOverview: {
+            details?: components["schemas"]["MonitorDetails"] | null;
+            pool_idle: number;
+            /** Format: int32 */
+            pool_limit: number;
+            /** Format: int32 */
+            pool_size: number;
+            /** Format: double */
+            postgres_ms?: number | null;
+            redis_cluster: boolean;
+            /** Format: double */
+            redis_ms?: number | null;
+            redis_state: string;
+            routes: components["schemas"]["RouteLatency"][];
         };
         /** @description Request body for `POST /api/v1/user/order/cancel`. */
         OrderCancelRequest: {
@@ -6441,6 +6752,26 @@ export interface components {
             name: string;
             payment: string;
         };
+        OrderQuote: {
+            /** Format: int64 */
+            balance_amount?: number | null;
+            /** Format: int64 */
+            base_amount: number;
+            /** Format: int64 */
+            coupon_discount: number;
+            /** Format: int64 */
+            discount_amount?: number | null;
+            /** Format: int64 */
+            member_discount: number;
+            /** Format: int32 */
+            order_type: number;
+            /** Format: int64 */
+            surplus_amount?: number | null;
+            /** Format: int64 */
+            surplus_credit?: number | null;
+            /** Format: int64 */
+            total_amount: number;
+        };
         /** @description Request body for `POST /api/v1/user/order/save`. */
         OrderSaveRequest: {
             coupon_code?: string | null;
@@ -6514,6 +6845,15 @@ export interface components {
             renew?: boolean | null;
             sell?: boolean | null;
             show?: boolean | null;
+        };
+        PlanSales: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** Format: int64 */
+            orders: number;
+            /** Format: int64 */
+            revenue: number;
         };
         PlanSaveRequest: {
             /** Format: int32 */
@@ -6620,6 +6960,17 @@ export interface components {
             /** Format: int64 */
             year_price?: number | null;
         };
+        QueueInfo: {
+            /** Format: int64 */
+            failed: number;
+            name: string;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            running: number;
+            /** Format: int64 */
+            wait_seconds?: number | null;
+        };
         QueueStatsDto: {
             /** Format: int64 */
             failedJobs: number;
@@ -6681,6 +7032,40 @@ export interface components {
         };
         RemoveSessionRequest: {
             session_id: string;
+        };
+        ReportSummary: {
+            /** Format: int64 */
+            converted: number;
+            /** Format: int64 */
+            due: number;
+            /** Format: int64 */
+            expiring: number;
+            /** Format: int64 */
+            first_payers: number;
+            /** Format: int64 */
+            registrations: number;
+            /** Format: int64 */
+            renewed: number;
+            /** Format: date-time */
+            tracking_since: string;
+        };
+        RetryRequest: {
+            /** Format: int64 */
+            id: number;
+        };
+        RevenuePoint: {
+            /** Format: date */
+            day: string;
+            /** Format: int64 */
+            orders: number;
+            /** Format: int64 */
+            revenue: number;
+        };
+        RouteLatency: {
+            /** Format: double */
+            p95_ms: number;
+            requests: number;
+            route: string;
         };
         SaveThemeConfigRequest: {
             config: unknown;
@@ -7060,6 +7445,14 @@ export interface components {
             /** @description Optional live switch between standalone (`REDIS_URL`) and Cluster (`REDIS_NODES`) modes. */
             cluster?: boolean | null;
             enabled: boolean;
+        };
+        TrafficDay: {
+            /** Format: date */
+            day: string;
+            /** Format: int64 */
+            download: number;
+            /** Format: int64 */
+            upload: number;
         };
         TrafficLogDto: {
             /** Format: int64 */
@@ -8671,6 +9064,30 @@ export interface operations {
             };
         };
     };
+    order_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Read-only quote before gateway fees */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_OrderQuote"];
+                };
+            };
+        };
+    };
     order_save: {
         parameters: {
             query?: never;
@@ -8812,6 +9229,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiEnvelope_Vec_TrafficLogDto"];
+                };
+            };
+        };
+    };
+    user_traffic_trend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daily charged bytes in UTC */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_Vec_TrafficDay"];
                 };
             };
         };
@@ -9994,6 +10431,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiEnvelope_PaginatedData_GiftCardUsageDto"];
+                };
+            };
+        };
+    };
+    node_expense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CostEntry"];
+            };
+        };
+        responses: {
+            /** @description Book node costs by date */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_bool"];
+                };
+            };
+        };
+    };
+    business_report: {
+        parameters: {
+            query: {
+                start: string;
+                end: string;
+                grain: string;
+            };
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revenue and subscription metrics */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_BusinessReport"];
                 };
             };
         };
@@ -12342,6 +12831,31 @@ export interface operations {
             };
         };
     };
+    operations: {
+        parameters: {
+            query: {
+                days: number;
+                page: number;
+            };
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operations health and history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_OperationsOverview"];
+                };
+            };
+        };
+    };
     system_get_redis_cache: {
         parameters: {
             query?: never;
@@ -12388,6 +12902,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiEnvelope_RedisCacheStatusDto"];
+                };
+            };
+        };
+    };
+    retry_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryRequest"];
+            };
+        };
+        responses: {
+            /** @description Requeue a failed job once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_bool"];
                 };
             };
         };

@@ -27,6 +27,7 @@ use crate::spa::StaticSpaDirs;
 /// Shared state injected into Axum handlers, extractors, and WebSocket sessions.
 #[derive(Clone)]
 pub struct AppState {
+    pub latencies: crate::latency::Latencies,
     pub auth: AuthService,
     pub guest: Option<GuestService>,
     pub passport: Option<PassportService>,
@@ -54,6 +55,12 @@ pub struct AppState {
 }
 
 impl AppState {
+    pub fn runtime(&self) -> AppResult<&CoreContext> {
+        self.core.as_deref().ok_or_else(|| {
+            xboard_core::error::AppError::validation("Database service is unavailable")
+        })
+    }
+
     pub fn from_core(core: CoreContext) -> Self {
         let auth = core.auth.clone();
         let guest = Some(core.guest.clone());
@@ -80,6 +87,7 @@ impl AppState {
         let node_report_max_concurrency = core.config.node_report_max_concurrency;
         let heavy_query_max_concurrency = core.config.heavy_query_max_concurrency;
         Self {
+            latencies: Default::default(),
             auth,
             guest,
             passport,
@@ -114,6 +122,7 @@ impl AppState {
         passport: Option<PassportService>,
     ) -> Self {
         Self {
+            latencies: Default::default(),
             auth,
             guest,
             passport,

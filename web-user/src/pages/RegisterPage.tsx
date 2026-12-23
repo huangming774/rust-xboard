@@ -1,3 +1,5 @@
+import { useCaptcha } from '@/components/useCaptcha';
+import { QueryFailure } from '@/components/QueryFailure';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, Ticket } from 'lucide-react';
@@ -32,6 +34,7 @@ export function RegisterPage() {
     queryFn: async () => unwrapEnvelope(await apiClient.GET('/api/v1/guest/comm/config')),
     staleTime: 300_000,
   });
+  const captcha = useCaptcha(guestConfig.data);
 
   const whitelistSuffixes = useMemo(() => {
     const raw = guestConfig.data?.email_whitelist_suffix;
@@ -75,7 +78,7 @@ export function RegisterPage() {
     mutationFn: async () =>
       unwrapEnvelope(
         await apiClient.POST('/api/v1/passport/comm/sendEmailVerify', {
-          body: { email: resolvedEmail },
+          body: { ...await captcha.consume('send_code'), email: resolvedEmail },
         }),
       ),
     onSuccess: () => {
@@ -92,6 +95,7 @@ export function RegisterPage() {
       unwrapEnvelope(
         await apiClient.POST('/api/v1/passport/auth/register', {
           body: {
+            ...await captcha.consume('register'),
             email: resolvedEmail,
             password,
             email_code: emailCode.trim() || null,
@@ -126,16 +130,18 @@ export function RegisterPage() {
 
   return (
     <AuthShell
+      appName={guestConfig.data?.app_name}
       appDescription={guestConfig.data?.app_description}
       logo={guestConfig.data?.logo}
     >
-      <title>{`Xboard | ${t('auth.registerTitle')}`}</title>
+      <title>{`${guestConfig.data?.app_name || 'Xboard'} | ${t('auth.registerTitle')}`}</title>
 
       <div className="auth-heading">
         <h1>{t('auth.registerTitle')}</h1>
         <p>{t('auth.registerSubtitle')}</p>
       </div>
 
+      {guestConfig.isError && <QueryFailure query={guestConfig} />}
       <form onSubmit={handleSubmit} className="auth-form">
         <div className="auth-field">
           <Label htmlFor="reg-email">{t('auth.email')}</Label>
@@ -177,6 +183,8 @@ export function RegisterPage() {
           )}
         </div>
 
+        {captcha.field}
+
         {isEmailVerify && (
           <div className="auth-field">
             <Label htmlFor="reg-code">{t('auth.emailCode')}</Label>
@@ -198,7 +206,7 @@ export function RegisterPage() {
                 variant="outline"
                 size="lg"
                 loading={sendCodeMutation.isPending}
-                disabled={!resolvedEmail || cooldown > 0}
+                disabled={!resolvedEmail || cooldown > 0 || !captcha.ready || registerMutation.isPending}
                 onClick={() => sendCodeMutation.mutate()}
                 className="shrink-0 tabular-nums"
               >
@@ -285,6 +293,7 @@ export function RegisterPage() {
           type="submit"
           size="lg"
           className="auth-submit w-full"
+          disabled={!captcha.ready || sendCodeMutation.isPending}
           loading={registerMutation.isPending}
         >
           {t('auth.registerBtn')}

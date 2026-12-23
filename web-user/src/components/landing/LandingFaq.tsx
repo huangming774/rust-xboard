@@ -1,20 +1,37 @@
 import { Plus } from 'lucide-react';
+import type { LandingFaqItem } from '@/lib/site-config';
 
 const FAQ_KEYS = [1, 2, 3, 4, 5] as const;
 
-/** Exclusive accordion built on native <details name>, so it works without JS. */
-export function LandingFaq({ t }: { t: (key: string) => string }) {
+/** Exclusive accordion built on native <details name>, supporting custom dynamic FAQs from admin Site Builder. */
+export function LandingFaq({
+  t,
+  items,
+}: {
+  t: (key: string) => string;
+  items?: LandingFaqItem[];
+}) {
+  const customItems = items?.filter((item) => item.q.trim() && item.a.trim());
+  const list =
+    customItems && customItems.length > 0
+      ? customItems
+      : FAQ_KEYS.map((n) => ({
+          id: `default-${n}`,
+          q: t(`landing.faq${n}q`),
+          a: t(`landing.faq${n}a`),
+        }));
+
   return (
     <section className="landing-section landing-container landing-faq" aria-labelledby="landing-faq-title">
       <h2 id="landing-faq-title" data-reveal="">{t('landing.faqTitle')}</h2>
       <div className="landing-faq-list">
-        {FAQ_KEYS.map((n) => (
-          <details key={n} name="landing-faq" data-reveal="" open={n === 1}>
+        {list.map((item, idx) => (
+          <details key={item.id || idx} name="landing-faq" data-reveal="" open={idx === 0}>
             <summary>
-              <span>{t(`landing.faq${n}q`)}</span>
+              <span>{item.q}</span>
               <Plus size={18} aria-hidden="true" />
             </summary>
-            <p>{t(`landing.faq${n}a`)}</p>
+            <p>{item.a}</p>
           </details>
         ))}
       </div>

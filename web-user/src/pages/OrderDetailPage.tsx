@@ -1,3 +1,4 @@
+import { QueryFailure } from '@/components/QueryFailure';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import {
@@ -66,6 +67,12 @@ export function OrderDetailPage({ tradeNo: tradeNoProp }: { tradeNo?: string } =
 
   // Automatic 3-second order status polling while pending (0) or activating (1)
   const shouldPoll = order?.status === 0 || order?.status === 1;
+  useEffect(() => {
+    if (order && order.status !== 0) {
+      setQrPayload(null);
+      setRedirectPayUrl(null);
+    }
+  }, [order]);
   const checkQuery = useQuery({
     queryKey: ['user', 'order-check', tradeNo],
     queryFn: async () =>
@@ -80,7 +87,7 @@ export function OrderDetailPage({ tradeNo: tradeNoProp }: { tradeNo?: string } =
 
   useEffect(() => {
     const latestStatus = checkQuery.data;
-    if (latestStatus === undefined || !order || latestStatus === order.status) {
+    if (!shouldPoll || latestStatus === undefined || !order || latestStatus === order.status) {
       return;
     }
     void queryClient.invalidateQueries({ queryKey: ['user', 'order', tradeNo] });
@@ -92,7 +99,7 @@ export function OrderDetailPage({ tradeNo: tradeNoProp }: { tradeNo?: string } =
       setQrPayload(null);
       toast.success(t('order.completedHint'));
     }
-  }, [checkQuery.data, order, queryClient, t, toast, tradeNo]);
+  }, [checkQuery.data, order, queryClient, shouldPoll, t, toast, tradeNo]);
 
   const checkoutMutation = useMutation({
     mutationFn: async () =>
@@ -187,7 +194,7 @@ export function OrderDetailPage({ tradeNo: tradeNoProp }: { tradeNo?: string } =
         </div>
       </div>
 
-      {orderQuery.isLoading || !order ? (
+      {orderQuery.isError && !orderQuery.data ? <QueryFailure query={orderQuery} /> : orderQuery.isLoading || !order ? (
         <Card className="rounded-2xl p-8 text-sm text-secondary">
           {t('common.loading')}
         </Card>
@@ -292,6 +299,8 @@ export function OrderDetailPage({ tradeNo: tradeNoProp }: { tradeNo?: string } =
                     {t('order.paymentMethod')}
                   </h2>
 
+                  {methodsQuery.isError && <QueryFailure query={methodsQuery} />}
+                  {order.total_amount > 0 && methodsQuery.isSuccess && paymentMethods.length === 0 && <p role="alert">{t('order.unavailable')}</p>}
                   {order.total_amount > 0 && (
                     <RadioGroup
                       aria-label={t('order.paymentMethod')}
@@ -382,6 +391,7 @@ export function OrderDetailPage({ tradeNo: tradeNoProp }: { tradeNo?: string } =
         </div>
       )}
 
+      {shouldPoll && checkQuery.isError && <QueryFailure query={checkQuery} />}
       {/* QR Code Payment Dialog */}
       <Modal
         open={qrPayload !== null}

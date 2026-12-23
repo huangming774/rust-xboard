@@ -91,6 +91,8 @@ const dashboardRoute = createRoute({
 const plansRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/plans',
+  validateSearch: (search: Record<string, unknown>): { action?: 'renew' | 'reset' } =>
+    search.action === 'reset' || search.action === 'renew' ? { action: search.action } : {},
   component: lazyRouteComponent(() => import('@/pages/PlansPage'), 'PlansPage'),
 });
 

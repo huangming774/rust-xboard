@@ -1,3 +1,4 @@
+pub mod alerts;
 pub mod lock;
 pub mod metrics;
 pub mod queue;

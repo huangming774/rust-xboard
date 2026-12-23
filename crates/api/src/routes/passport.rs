@@ -141,12 +141,13 @@ pub async fn forget_password(
 )]
 pub async fn login_with_mail_link(
     State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
     RequestOrigin(origin): RequestOrigin,
     FlexibleBody(req): FlexibleBody<MailLinkRequest>,
 ) -> ApiResult<Json<ApiEnvelope<bool>>> {
     let ok = state
         .passport_service()?
-        .send_login_mail_link(&req, origin.as_deref())
+        .send_login_mail_link(&req, origin.as_deref(), ip.as_deref())
         .await?;
     Ok(ApiEnvelope::success(ok))
 }

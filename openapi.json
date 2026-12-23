@@ -1631,6 +1631,36 @@
         }
       }
     },
+    "/api/v1/user/order/preview": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "order_preview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderSaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Read-only quote before gateway fees",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_OrderQuote"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/user/order/save": {
       "post": {
         "tags": [
@@ -1788,6 +1818,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiEnvelope_Vec_TrafficLogDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/stat/trafficTrend": {
+      "get": {
+        "tags": [
+          "User"
+        ],
+        "operationId": "user_traffic_trend",
+        "responses": {
+          "200": {
+            "description": "Daily charged bytes in UTC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_Vec_TrafficDay"
                 }
               }
             }
@@ -3740,6 +3790,110 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiEnvelope_PaginatedData_GiftCardUsageDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/insights/cost": {
+      "post": {
+        "tags": [
+          "AdminStat"
+        ],
+        "operationId": "node_expense",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Book node costs by date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_bool"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/insights/report": {
+      "get": {
+        "tags": [
+          "AdminStat"
+        ],
+        "operationId": "business_report",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grain",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revenue and subscription metrics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_BusinessReport"
                 }
               }
             }
@@ -7823,6 +7977,59 @@
         ]
       }
     },
+    "/api/v2/{secure_path}/system/operations": {
+      "get": {
+        "tags": [
+          "AdminSystem"
+        ],
+        "operationId": "operations",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operations health and history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_OperationsOverview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v2/{secure_path}/system/redisCache": {
       "get": {
         "tags": [
@@ -7891,6 +8098,51 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiEnvelope_RedisCacheStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/system/retryJob": {
+      "post": {
+        "tags": [
+          "AdminSystem"
+        ],
+        "operationId": "retry_job",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Requeue a failed job once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_bool"
                 }
               }
             }
@@ -11594,6 +11846,80 @@
           }
         }
       },
+      "ApiEnvelope_BusinessReport": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "symbol",
+              "summary",
+              "trend",
+              "plans",
+              "channels",
+              "nodes",
+              "entries",
+              "expiring"
+            ],
+            "properties": {
+              "channels": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChannelStats"
+                }
+              },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CostEntry"
+                }
+              },
+              "expiring": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ExpiringAccount"
+                }
+              },
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/NodeCost"
+                }
+              },
+              "plans": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PlanSales"
+                }
+              },
+              "summary": {
+                "$ref": "#/components/schemas/ReportSummary"
+              },
+              "symbol": {
+                "type": "string"
+              },
+              "trend": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RevenuePoint"
+                }
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "ApiEnvelope_CheckLoginResponse": {
         "type": "object",
         "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
@@ -12059,6 +12385,8 @@
             "type": "object",
             "description": "Public site configuration returned by `GET /api/v1/guest/comm/config`.",
             "required": [
+              "app_name",
+              "currency_symbol",
               "is_email_verify",
               "is_invite_force",
               "email_whitelist_suffix",
@@ -12072,11 +12400,17 @@
                 "type": "string",
                 "nullable": true
               },
+              "app_name": {
+                "type": "string"
+              },
               "app_url": {
                 "type": "string",
                 "nullable": true
               },
               "captcha_type": {
+                "type": "string"
+              },
+              "currency_symbol": {
                 "type": "string"
               },
               "email_whitelist_suffix": {
@@ -12115,6 +12449,9 @@
               "recaptcha_v3_site_key": {
                 "type": "string",
                 "nullable": true
+              },
+              "theme_config": {
+                "description": "Public branding, palette, backdrop, and landing-page visual customization JSON\nfor the active frontend theme (`theme_<active>_config`)."
               },
               "tos_url": {
                 "type": "string",
@@ -12400,6 +12737,80 @@
           }
         }
       },
+      "ApiEnvelope_OperationsOverview": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "pool_size",
+              "pool_idle",
+              "pool_limit",
+              "redis_state",
+              "redis_cluster",
+              "routes"
+            ],
+            "properties": {
+              "details": {
+                "nullable": true,
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MonitorDetails"
+                  }
+                ]
+              },
+              "pool_idle": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "pool_limit": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "pool_size": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "postgres_ms": {
+                "type": "number",
+                "format": "double",
+                "nullable": true
+              },
+              "redis_cluster": {
+                "type": "boolean"
+              },
+              "redis_ms": {
+                "type": "number",
+                "format": "double",
+                "nullable": true
+              },
+              "redis_state": {
+                "type": "string"
+              },
+              "routes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RouteLatency"
+                }
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "ApiEnvelope_OrderDto": {
         "type": "object",
         "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
@@ -12563,6 +12974,75 @@
                 "format": "int64"
               },
               "user_id": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiEnvelope_OrderQuote": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "base_amount",
+              "coupon_discount",
+              "member_discount",
+              "total_amount",
+              "order_type"
+            ],
+            "properties": {
+              "balance_amount": {
+                "type": "integer",
+                "format": "int64",
+                "nullable": true
+              },
+              "base_amount": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "coupon_discount": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "discount_amount": {
+                "type": "integer",
+                "format": "int64",
+                "nullable": true
+              },
+              "member_discount": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "order_type": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "surplus_amount": {
+                "type": "integer",
+                "format": "int64",
+                "nullable": true
+              },
+              "surplus_credit": {
+                "type": "integer",
+                "format": "int64",
+                "nullable": true
+              },
+              "total_amount": {
                 "type": "integer",
                 "format": "int64"
               }
@@ -16292,6 +16772,48 @@
           }
         }
       },
+      "ApiEnvelope_Vec_TrafficDay": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "day",
+                "upload",
+                "download"
+              ],
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "download": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "upload": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "ApiEnvelope_Vec_TrafficLogDto": {
         "type": "object",
         "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
@@ -16544,6 +17066,85 @@
           }
         }
       },
+      "Availability": {
+        "type": "object",
+        "required": [
+          "server_id",
+          "samples",
+          "online"
+        ],
+        "properties": {
+          "online": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "samples": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "server_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BusinessReport": {
+        "type": "object",
+        "required": [
+          "symbol",
+          "summary",
+          "trend",
+          "plans",
+          "channels",
+          "nodes",
+          "entries",
+          "expiring"
+        ],
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelStats"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CostEntry"
+            }
+          },
+          "expiring": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpiringAccount"
+            }
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NodeCost"
+            }
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanSales"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ReportSummary"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevenuePoint"
+            }
+          }
+        }
+      },
       "CapacityLimitDisplay": {
         "oneOf": [
           {
@@ -16568,6 +17169,32 @@
           },
           "old_password": {
             "type": "string"
+          }
+        }
+      },
+      "ChannelStats": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "attempts",
+          "paid"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "paid": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -16624,6 +17251,28 @@
           },
           "trade_no": {
             "type": "string"
+          }
+        }
+      },
+      "CostEntry": {
+        "type": "object",
+        "required": [
+          "server_id",
+          "booked_on",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "server_id": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -16846,6 +17495,27 @@
         ],
         "description": "Email whitelist field in `/api/v1/guest/comm/config`:\nreturns `0` when disabled, or `[\"gmail.com\", ...]` when enabled (`Guest\\CommController@config`)."
       },
+      "ExpiringAccount": {
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "expired_at"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "expired_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "FailedJobDto": {
         "type": "object",
         "required": [
@@ -16900,6 +17570,40 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "FailedTask": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "attempts",
+          "updated_at",
+          "cause",
+          "retryable"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cause": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -17799,6 +18503,8 @@
         "type": "object",
         "description": "Public site configuration returned by `GET /api/v1/guest/comm/config`.",
         "required": [
+          "app_name",
+          "currency_symbol",
           "is_email_verify",
           "is_invite_force",
           "email_whitelist_suffix",
@@ -17812,11 +18518,17 @@
             "type": "string",
             "nullable": true
           },
+          "app_name": {
+            "type": "string"
+          },
           "app_url": {
             "type": "string",
             "nullable": true
           },
           "captcha_type": {
+            "type": "string"
+          },
+          "currency_symbol": {
             "type": "string"
           },
           "email_whitelist_suffix": {
@@ -17855,6 +18567,9 @@
           "recaptcha_v3_site_key": {
             "type": "string",
             "nullable": true
+          },
+          "theme_config": {
+            "description": "Public branding, palette, backdrop, and landing-page visual customization JSON\nfor the active frontend theme (`theme_<active>_config`)."
           },
           "tos_url": {
             "type": "string",
@@ -17905,6 +18620,45 @@
               "type": "integer",
               "format": "int64"
             }
+          }
+        }
+      },
+      "Incident": {
+        "type": "object",
+        "required": [
+          "id",
+          "server_id",
+          "server_name",
+          "reason",
+          "opened_at"
+        ],
+        "properties": {
+          "closed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": "string",
+            "nullable": true
+          },
+          "server_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "server_name": {
+            "type": "string"
           }
         }
       },
@@ -18084,6 +18838,73 @@
           },
           "version": {
             "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "LiveNode": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "online",
+          "averaged",
+          "initializing"
+        ],
+        "properties": {
+          "averaged": {
+            "type": "boolean"
+          },
+          "cpu": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "disk": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "initializing": {
+            "type": "boolean"
+          },
+          "issue": {
+            "type": "string",
+            "nullable": true
+          },
+          "last_seen": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "memory": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "rx": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "sample_at": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "tx": {
+            "type": "number",
+            "format": "double",
             "nullable": true
           }
         }
@@ -18374,6 +19195,90 @@
           }
         }
       },
+      "MonitorDetails": {
+        "type": "object",
+        "required": [
+          "nodes",
+          "availability",
+          "incidents",
+          "queues",
+          "failed",
+          "telegram",
+          "email",
+          "webhook"
+        ],
+        "properties": {
+          "availability": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Availability"
+            }
+          },
+          "email": {
+            "type": "boolean"
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FailedTask"
+            }
+          },
+          "incidents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Incident"
+            }
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveNode"
+            }
+          },
+          "queues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueInfo"
+            }
+          },
+          "telegram": {
+            "type": "boolean"
+          },
+          "webhook": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NodeCost": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "current_node",
+          "bytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cost": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "current_node": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "NoticeDto": {
         "type": "object",
         "required": [
@@ -18474,6 +19379,63 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "OperationsOverview": {
+        "type": "object",
+        "required": [
+          "pool_size",
+          "pool_idle",
+          "pool_limit",
+          "redis_state",
+          "redis_cluster",
+          "routes"
+        ],
+        "properties": {
+          "details": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MonitorDetails"
+              }
+            ]
+          },
+          "pool_idle": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pool_limit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "pool_size": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "postgres_ms": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "redis_cluster": {
+            "type": "boolean"
+          },
+          "redis_ms": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "redis_state": {
+            "type": "string"
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteLatency"
+            }
           }
         }
       },
@@ -18695,6 +19657,58 @@
           }
         }
       },
+      "OrderQuote": {
+        "type": "object",
+        "required": [
+          "base_amount",
+          "coupon_discount",
+          "member_discount",
+          "total_amount",
+          "order_type"
+        ],
+        "properties": {
+          "balance_amount": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "base_amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "coupon_discount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "discount_amount": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "member_discount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "order_type": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "surplus_amount": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "surplus_credit": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "total_amount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "OrderSaveRequest": {
         "type": "object",
         "description": "Request body for `POST /api/v1/user/order/save`.",
@@ -18913,6 +19927,32 @@
           "show": {
             "type": "boolean",
             "nullable": true
+          }
+        }
+      },
+      "PlanSales": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "orders",
+          "revenue"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "revenue": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -19217,6 +20257,37 @@
           }
         }
       },
+      "QueueInfo": {
+        "type": "object",
+        "required": [
+          "name",
+          "pending",
+          "running",
+          "failed"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "running": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "wait_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          }
+        }
+      },
       "QueueStatsDto": {
         "type": "object",
         "required": [
@@ -19404,6 +20475,103 @@
         ],
         "properties": {
           "session_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportSummary": {
+        "type": "object",
+        "required": [
+          "registrations",
+          "converted",
+          "first_payers",
+          "due",
+          "renewed",
+          "tracking_since",
+          "expiring"
+        ],
+        "properties": {
+          "converted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "due": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expiring": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "first_payers": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "registrations": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "renewed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracking_since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RetryRequest": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RevenuePoint": {
+        "type": "object",
+        "required": [
+          "day",
+          "revenue",
+          "orders"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "orders": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "revenue": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RouteLatency": {
+        "type": "object",
+        "required": [
+          "route",
+          "p95_ms",
+          "requests"
+        ],
+        "properties": {
+          "p95_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "requests": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "route": {
             "type": "string"
           }
         }
@@ -20555,6 +21723,28 @@
           },
           "enabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "TrafficDay": {
+        "type": "object",
+        "required": [
+          "day",
+          "upload",
+          "download"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "download": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "upload": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

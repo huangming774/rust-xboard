@@ -26,7 +26,23 @@ function textFromNode(node: ReactNode): string {
   return textFromNode(element.props.children);
 }
 
+/** Recursively locates the first `<DialogTitle>` element so form labels never leak into the header. */
+function findDialogTitleText(node: ReactNode): string {
+  for (const child of Children.toArray(node)) {
+    if (!isValidElement(child)) continue;
+    const element = child as ReactElement<{ children?: ReactNode }>;
+    if (element.type === DialogTitle) {
+      return textFromNode(element.props.children).trim();
+    }
+    const nested = findDialogTitleText(element.props.children);
+    if (nested) return nested;
+  }
+  return '';
+}
+
 function widthFromClass(className = ''): string {
+  if (className.includes('max-w-6xl')) return '72rem';
+  if (className.includes('max-w-5xl')) return '64rem';
   if (className.includes('max-w-4xl')) return '56rem';
   if (className.includes('max-w-3xl')) return '48rem';
   if (className.includes('max-w-2xl')) return '42rem';
@@ -36,17 +52,20 @@ function widthFromClass(className = ''): string {
   return '32rem';
 }
 
-export function Dialog({ children, ...props }: DialogProps) {
+export function Dialog({ children, title: propTitle, ...props }: DialogProps) {
   const content = Children.toArray(children)[0] as ReactElement<{ className?: string }> | undefined;
   const drawer = content?.type === DrawerContent;
-  const title = textFromNode(content) || '对话框';
+  const extractedTitle = findDialogTitleText(children);
+  const resolvedTitle = propTitle ?? (extractedTitle || '详情');
+
   if (drawer) {
     return (
       <GlassSheet
         {...props}
-        title={title}
+        title={resolvedTitle}
+        handle
         closeButton
-        snapPoints={[0.9]}
+        snapPoints={[0.92]}
       >
         {content}
       </GlassSheet>
@@ -55,7 +74,7 @@ export function Dialog({ children, ...props }: DialogProps) {
   return (
     <GlassModal
       {...props}
-      title={title}
+      title={resolvedTitle}
       style={{
         ...(props.style as CSSProperties | undefined),
         '--lg-modal-width': widthFromClass(content?.props.className),

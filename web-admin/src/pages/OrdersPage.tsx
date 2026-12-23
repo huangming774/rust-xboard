@@ -1,5 +1,8 @@
+import { useCurrency } from '@/lib/useCurrency';
+import { ReadError } from '@/components/Centre';
+import { useConfirm } from '@/components/ui/useConfirm';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Eye, Plus, XCircle } from 'lucide-react';
+import { CheckCircle2, Copy, Eye, Plus, XCircle } from 'lucide-react';
 import { type FormEvent, useMemo, useState } from 'react';
 import {
   ApiRequestError,
@@ -50,6 +53,8 @@ const ORDER_TYPE_LABELS: Record<number, string> = {
 };
 
 export function OrdersPage() {
+  const symbol = useCurrency();
+  const { confirm, dialog } = useConfirm();
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -229,7 +234,7 @@ export function OrdersPage() {
         header: '实付金额',
         cell: ({ row }) => (
           <span className="font-semibold text-foreground">
-            {formatCents(row.original.total_amount)}
+            {formatCents(row.original.total_amount, symbol)}
           </span>
         ),
       },
@@ -240,7 +245,7 @@ export function OrdersPage() {
           row.original.commission_balance > 0 ? (
             <div className="flex items-center gap-1.5 text-xs">
               <span className="text-success font-medium">
-                {formatCents(row.original.commission_balance)}
+                {formatCents(row.original.commission_balance, symbol)}
               </span>
               {row.original.status === 3 && row.original.commission_status === 0 && (
                 <Button
@@ -299,12 +304,12 @@ export function OrdersPage() {
                 {
                   label: '手动确认已支付',
                   icon: <CheckCircle2 className="text-success" />,
-                  onSelect: () => markPaidMutation.mutate(row.original.trade_no),
+                  onSelect: () => confirm('确认已收到款项', `订单 ${row.original.trade_no}，订单金额 ${formatCents(row.original.total_amount, symbol)}。请核实已到账，确认后将发放套餐权益。`, () => markPaidMutation.mutateAsync(row.original.trade_no)),
                 },
                 {
                   label: '取消订单',
                   icon: <XCircle className="text-danger" />,
-                  onSelect: () => cancelMutation.mutate(row.original.trade_no),
+                  onSelect: () => confirm('取消订单', `即将取消订单 ${row.original.trade_no}。`, () => cancelMutation.mutateAsync(row.original.trade_no)),
                 },
               ] : []),
             ]}
@@ -312,11 +317,12 @@ export function OrdersPage() {
         ),
       },
     ],
-    [cancelMutation, markPaidMutation, updateCommissionMutation],
+    [symbol, confirm, cancelMutation, markPaidMutation, updateCommissionMutation],
   );
 
   return (
     <div className="space-y-5">
+      {dialog}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold text-foreground">订单与账务流水</h1>
@@ -377,10 +383,46 @@ export function OrdersPage() {
         </label>
       </div>
 
+      {ordersQuery.isError ? <ReadError query={ordersQuery} /> : (
       <DataTable
         columns={columns}
         data={ordersQuery.data?.data ?? []}
         isLoading={ordersQuery.isLoading}
+        rowContextMenu={(o) => [
+          { label: '查看账务详情', icon: <Eye className="h-4 w-4" />, onSelect: () => setDetailId(o.id) },
+          {
+            label: '复制订单号',
+            icon: <Copy className="h-4 w-4" />,
+            onSelect: () => {
+              void navigator.clipboard.writeText(o.trade_no);
+              toast.success(`已复制订单号 ${o.trade_no}`);
+            },
+          },
+          ...(o.status === 0
+            ? [
+                'separator' as const,
+                {
+                  label: '手动确认已支付',
+                  icon: <CheckCircle2 className="h-4 w-4" />,
+                  onSelect: () =>
+                    confirm(
+                      '确认已收到款项',
+                      `订单 ${o.trade_no}，金额 ${formatCents(o.total_amount, symbol)}。确认后将发放套餐权益。`,
+                      () => markPaidMutation.mutateAsync(o.trade_no),
+                    ),
+                },
+                {
+                  label: '取消订单',
+                  icon: <XCircle className="h-4 w-4" />,
+                  destructive: true,
+                  onSelect: () =>
+                    confirm('取消订单', `即将取消订单 ${o.trade_no}。`, () =>
+                      cancelMutation.mutateAsync(o.trade_no),
+                    ),
+                },
+              ]
+            : []),
+        ]}
         pagination={{
           page,
           pageSize: 15,
@@ -388,6 +430,7 @@ export function OrdersPage() {
           onPageChange: setPage,
         }}
       />
+      )}
 
       {/* Order Detail Drawer */}
       <Dialog
@@ -404,7 +447,7 @@ export function OrdersPage() {
             </DialogDescription>
           </DialogHeader>
 
-          {detailQuery.isLoading || !detailQuery.data ? (
+          {detailQuery.isError ? <ReadError query={detailQuery} /> : detailQuery.isLoading || !detailQuery.data ? (
             <p className="py-6 text-sm text-secondary">正在加载详情...</p>
           ) : (
             <div className="mt-5 space-y-4 text-sm tabular-nums">
@@ -412,7 +455,7 @@ export function OrdersPage() {
                 <div>
                   <span className="text-xs text-secondary">应付总额</span>
                   <p className="mt-0.5 text-lg font-semibold text-foreground">
-                    {formatCents(detailQuery.data.total_amount)}
+                    {formatCents(detailQuery.data.total_amount, symbol)}
                   </p>
                 </div>
                 <div>
@@ -424,19 +467,19 @@ export function OrdersPage() {
                 <div>
                   <span className="text-xs text-secondary">优惠抵扣</span>
                   <p className="mt-0.5 text-foreground">
-                    {formatCents(detailQuery.data.discount_amount)}
+                    {formatCents(detailQuery.data.discount_amount, symbol)}
                   </p>
                 </div>
                 <div>
                   <span className="text-xs text-secondary">余额支付抵扣</span>
                   <p className="mt-0.5 text-foreground">
-                    {formatCents(detailQuery.data.balance_amount)}
+                    {formatCents(detailQuery.data.balance_amount, symbol)}
                   </p>
                 </div>
                 <div>
                   <span className="text-xs text-secondary">旧单剩余折抵</span>
                   <p className="mt-0.5 text-foreground">
-                    {formatCents(detailQuery.data.surplus_amount)}
+                    {formatCents(detailQuery.data.surplus_amount, symbol)}
                   </p>
                 </div>
                 <div>
@@ -500,7 +543,7 @@ export function OrdersPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label>自定义订单金额 (元)</Label>
+                <Label>自定义订单金额 ({symbol})</Label>
                 <Input
                   inputMode="decimal"
                   value={assignTotalYuan}

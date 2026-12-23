@@ -72,6 +72,24 @@ const dashboardRoute = createRoute({
   component: lazyRouteComponent(() => import('@/pages/DashboardPage'), 'DashboardPage'),
 });
 
+const insightsRoute = createRoute({
+  getParentRoute: () => adminLayoutRoute,
+  path: '/insights',
+  component: lazyRouteComponent(() => import('@/pages/InsightsPage'), 'InsightsPage'),
+});
+
+const operationsRoute = createRoute({
+  getParentRoute: () => adminLayoutRoute,
+  path: '/operations',
+  component: lazyRouteComponent(() => import('@/pages/OperationsPage'), 'OperationsPage'),
+});
+
+const siteBuilderRoute = createRoute({
+  getParentRoute: () => adminLayoutRoute,
+  path: '/site-builder',
+  component: lazyRouteComponent(() => import('@/pages/SiteBuilderPage'), 'SiteBuilderPage'),
+});
+
 const nodesRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/nodes',
@@ -164,6 +182,9 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   adminLayoutRoute.addChildren([
     dashboardRoute,
+    insightsRoute,
+    operationsRoute,
+    siteBuilderRoute,
     nodesRoute,
     nodeGroupsRoute,
     nodeRoutesRoute,

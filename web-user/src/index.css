@@ -121,6 +121,7 @@
   --lg-destructive: var(--danger);
   --lg-sidebar-width: 15.5rem;
   --lg-modal-width: 32rem;
+  --lg-combobox-height: 340px;
 }
 
 /* Full-viewport same-origin backdrop image that Liquid Glass bends and frosts. */
@@ -135,18 +136,89 @@
   user-select: none;
 }
 
-/* Form controls fill their container instead of Glisse's 360px default cap. */
+/* Form controls fill their container instead of Glisse's 360px default cap.
+   Note: Never set width: 100% directly on .lg-segmented or .lg-tab-bar — Glisse's
+   spring physics require innerWidth === N * var(--lg-tab-width). Full-width segmented
+   controls size --lg-tab-width from a wrapper element instead. */
 .xb-field.lg-input,
 .xb-field.lg-combobox,
 .xb-field.lg-select,
-.xb-field.lg-segmented,
 .xb-field.lg-progress {
   max-width: none;
   width: 100%;
 }
 
+/* Glisse positions selection thumbs/lenses from physical left + positive translateX,
+   so keep internal track coordinates LTR even when the document is RTL. */
+:is(.lg-tab-bar, .lg-segmented, .lg-slider, .lg-switch) {
+  direction: ltr;
+}
+
+.lg-tab-bar .lg-tab-label {
+  max-width: calc(var(--lg-tab-width) - 6px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .xb-field.lg-select > select {
   width: 100%;
+}
+
+.lg-select {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* Pick-only Liquid Glass dropdown (Glisse Combobox, read-only field + glass option card). */
+.xb-dropdown .lg-combobox-field input {
+  cursor: pointer;
+  caret-color: transparent;
+  text-overflow: ellipsis;
+}
+
+.xb-dropdown .lg-combobox-field input::selection {
+  background: transparent;
+}
+
+.xb-locale-select.lg-combobox {
+  flex-shrink: 0;
+  width: 9.75rem;
+  max-width: 9.75rem;
+}
+
+@media (max-width: 480px) {
+  .xb-locale-select.lg-combobox {
+    width: 6.75rem;
+    max-width: 6.75rem;
+  }
+}
+
+/* Real-geography node map: live beacon pulse + flowing great-circle routes. */
+@keyframes xb-map-pulse {
+  0% { transform: scale(1); opacity: 0.45; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+
+@keyframes xb-map-flow {
+  to { stroke-dashoffset: -20; }
+}
+
+.xb-map-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: xb-map-pulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.xb-map-arc {
+  animation: xb-map-flow 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xb-map-pulse,
+  .xb-map-arc {
+    animation: none;
+  }
 }
 
 .lg-select select {
@@ -552,3 +624,84 @@
   padding: 0.55rem 0.8rem;
   text-align: start;
 }
+
+/* Liquid Glass Shimmer Skeletons */
+@keyframes xb-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.xb-skeleton {
+  position: relative;
+  overflow: hidden;
+}
+
+.xb-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    color-mix(in srgb, var(--fg-primary) 7%, transparent) 50%,
+    transparent 80%
+  );
+  animation: xb-shimmer 1.75s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xb-skeleton::after {
+    animation: none;
+  }
+}
+
+/* Reduced-transparency / low-power frosted fallback */
+html[data-reduced-glass="true"] .lg-glass {
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  background-color: color-mix(in srgb, var(--bg-surface) 90%, transparent) !important;
+}
+
+/* Mobile floating Liquid Glass TabBar dock */
+.xb-mobile-tabbar-dock {
+  position: fixed;
+  inset-inline: 0.75rem;
+  bottom: calc(0.65rem + env(safe-area-inset-bottom, 0px));
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.xb-mobile-tabbar-dock > .lg-tab-bar {
+  pointer-events: auto;
+  width: auto;
+  max-width: none;
+  --lg-tab-width: clamp(56px, calc((100vw - 40px) / var(--lg-tabs, 5)), 84px);
+}
+
+/* Subtle breathing cue when customizing dashboard Bento cards */
+@keyframes xb-bento-edit-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--brand) 38%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 70%, transparent);
+  }
+}
+
+.xb-bento-editing {
+  animation: xb-bento-edit-pulse 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xb-bento-editing {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--brand);
+  }
+}
+

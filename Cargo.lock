@@ -4069,7 +4069,7 @@ dependencies = [
 
 [[package]]
 name = "xboard-api"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -4106,7 +4106,7 @@ dependencies = [
 
 [[package]]
 name = "xboard-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -4146,12 +4146,13 @@ dependencies = [
 
 [[package]]
 name = "xboard-jobs"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "chrono",
  "futures-util",
  "redis",
+ "reqwest",
  "serde",
  "serde_json",
  "sqlx",
@@ -4164,7 +4165,7 @@ dependencies = [
 
 [[package]]
 name = "xboard-protocols"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",

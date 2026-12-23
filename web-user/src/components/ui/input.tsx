@@ -28,14 +28,26 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
   return <GlassSearchField ref={ref} className={cn('xb-field', className)} {...props} />;
 });
 
-/** Glisse Combobox with a glass option panel. Options go in `items`; use `onValueChange`. */
-export type SelectProps = ComponentPropsWithoutRef<typeof GlassSelect>;
+/**
+ * Glisse Combobox used as a dropdown: clicking pops the Liquid Glass option card.
+ * Read-only by default (pick only); pass `searchable` to allow typing to filter long lists.
+ */
+export type SelectProps = ComponentPropsWithoutRef<typeof GlassSelect> & {
+  searchable?: boolean;
+};
 
 export const Select = forwardRef<HTMLInputElement, SelectProps>(function Select(
-  { className, ...props },
+  { className, searchable = false, ...props },
   ref,
 ) {
-  return <GlassSelect ref={ref} className={cn('xb-field', className)} {...props} />;
+  return (
+    <GlassSelect
+      ref={ref}
+      className={cn('xb-field', !searchable && 'xb-dropdown', className)}
+      readOnly={!searchable}
+      {...props}
+    />
+  );
 });
 
 /**

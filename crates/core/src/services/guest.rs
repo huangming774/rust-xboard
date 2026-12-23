@@ -30,6 +30,8 @@ pub enum EmailWhitelistField {
 /// Public site configuration returned by `GET /api/v1/guest/comm/config`.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct GuestCommConfig {
+    pub app_name: String,
+    pub currency_symbol: String,
     pub tos_url: Option<String>,
     pub is_email_verify: u8,
     pub is_invite_force: u8,
@@ -45,6 +47,10 @@ pub struct GuestCommConfig {
     pub logo: Option<String>,
     /// Backward-compatibility alias for `is_captcha`
     pub is_recaptcha: u8,
+    /// Public branding, palette, backdrop, and landing-page visual customization JSON
+    /// for the active frontend theme (`theme_<active>_config`).
+    #[serde(default)]
+    pub theme_config: Value,
 }
 
 /// Capacity display field in `PlanResource`: integer remaining/limit, `"Sold out"`, or `null`.
@@ -257,7 +263,18 @@ impl GuestService {
             .await?
             .unwrap_or_else(|| json!("0.5"));
 
+        let active_theme = self.settings.get_string("frontend_theme", "Xboard").await?;
+        let theme_key = format!("theme_{}_config", active_theme.trim().to_ascii_lowercase());
+        let theme_config = self
+            .settings
+            .get(&theme_key)
+            .await?
+            .filter(Value::is_object)
+            .unwrap_or_else(|| json!({}));
+
         Ok(GuestCommConfig {
+            app_name: self.settings.get_string("app_name", "Xboard").await?,
+            currency_symbol: self.settings.get_string("currency_symbol", "¥").await?,
             tos_url: self.settings.get_opt_string("tos_url").await?,
             is_email_verify,
             is_invite_force,
@@ -275,6 +292,7 @@ impl GuestService {
             app_url: self.settings.get_opt_string("app_url").await?,
             logo: self.settings.get_opt_string("logo").await?,
             is_recaptcha: is_captcha,
+            theme_config,
         })
     }
 

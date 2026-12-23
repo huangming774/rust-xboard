@@ -1,3 +1,4 @@
+import { QueryFailure } from '@/components/QueryFailure';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
@@ -5,6 +6,7 @@ import remarkGfm from 'remark-gfm';
 import { ApiRequestError, apiClient, type Schemas, unwrapEnvelope } from '@/api/client';
 import { Card, SegmentedControl } from '@/components/ui/controls';
 import { SearchField, Select } from '@/components/ui/input';
+import { GlassSkeleton, TableRowsSkeleton } from '@/components/ui/skeleton';
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/providers/i18n';
@@ -159,8 +161,8 @@ export function KnowledgePage() {
           />
         ))}
 
-      {listQuery.isLoading ? (
-        <Card className="rounded-2xl p-8 text-sm text-secondary">{t('common.loading')}</Card>
+      {listQuery.isError && !listQuery.data ? <QueryFailure query={listQuery} /> : listQuery.isLoading ? (
+        <TableRowsSkeleton rows={5} cols={3} />
       ) : flatArticles.length === 0 ? (
         <Card className="rounded-2xl p-10 text-center text-sm text-secondary">
           {t('common.empty')}
@@ -197,8 +199,14 @@ export function KnowledgePage() {
           {/* Markdown Article Reader */}
           <article className="lg:col-span-8">
             <Card className="rounded-2xl p-6 sm:p-8 min-h-96">
-              {articleQuery.isLoading ? (
-                <p className="text-sm text-secondary">{t('common.loading')}</p>
+              {articleQuery.isError ? <QueryFailure query={articleQuery} /> : articleQuery.isLoading ? (
+                <div className="space-y-4">
+                  <GlassSkeleton className="h-7 w-2/3" />
+                  <GlassSkeleton className="h-4 w-32" />
+                  <GlassSkeleton className="h-4 w-full" />
+                  <GlassSkeleton className="h-4 w-5/6" />
+                  <GlassSkeleton className="h-4 w-4/6" />
+                </div>
               ) : articleQuery.data ? (
                 <div>
                   <div className="mb-6 border-b border-border/80 pb-5">

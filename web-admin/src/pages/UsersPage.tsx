@@ -1,6 +1,9 @@
+import { ReadError } from '@/components/Centre';
+import { useConfirm } from '@/components/ui/useConfirm';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Ban,
+  Copy,
   Download,
   Edit3,
   Filter,
@@ -21,9 +24,15 @@ import {
   unwrapEnvelope,
 } from '@/api/client';
 import { ActionToolbar } from '@/components/ui/action-toolbar';
+import { BulkActionDock } from '@/components/ui/bulk-action-dock';
 import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/controls';
-import { type ColumnDef, DataTable, type SortingState } from '@/components/ui/data-table';
+import { Checkbox, Switch } from '@/components/ui/controls';
+import {
+  type ColumnDef,
+  DataTable,
+  type RowSelectionState,
+  type SortingState,
+} from '@/components/ui/data-table';
 import {
   Dialog,
   DialogContent,
@@ -64,11 +73,13 @@ const FILTERABLE_FIELDS = [
 ] as const;
 
 export function UsersPage() {
+  const { confirm, dialog } = useConfirm();
   const toast = useToast();
   const queryClient = useQueryClient();
 
   const [page, setPage] = useState(1);
   const [sorting, setSorting] = useState<SortingState>([{ id: 'id', desc: true }]);
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [quickEmail, setQuickEmail] = useState('');
   const [appliedFilters, setAppliedFilters] = useState<Schemas['FilterItem'][]>([]);
 
@@ -341,8 +352,36 @@ export function UsersPage() {
     setFilterDrawerOpen(false);
   };
 
+  const selectedUserIds = useMemo(
+    () =>
+      Object.entries(rowSelection)
+        .filter(([, selected]) => Boolean(selected))
+        .map(([id]) => Number(id))
+        .filter((n) => Number.isFinite(n) && n > 0),
+    [rowSelection],
+  );
+
   const columns = useMemo<ColumnDef<Schemas['AdminUserDto']>[]>(
     () => [
+      {
+        id: 'select',
+        enableSorting: false,
+        header: ({ table }) => (
+          <Checkbox
+            aria-label="选择本页全部用户"
+            checked={table.getIsAllPageRowsSelected()}
+            indeterminate={table.getIsSomePageRowsSelected() && !table.getIsAllPageRowsSelected()}
+            onCheckedChange={(checked) => table.toggleAllPageRowsSelected(checked)}
+          />
+        ),
+        cell: ({ row }) => (
+          <Checkbox
+            aria-label={`选择用户 ${row.original.email}`}
+            checked={row.getIsSelected()}
+            onCheckedChange={(checked) => row.toggleSelected(checked)}
+          />
+        ),
+      },
       {
         accessorKey: 'id',
         header: 'ID',
@@ -417,19 +456,20 @@ export function UsersPage() {
             label={`用户 ${row.original.email} 操作`}
             items={[
               { label: '编辑详情与配额', icon: <Edit3 />, onSelect: () => openEditUser(row.original) },
-              { label: '清零已用流量', icon: <RotateCcw />, onSelect: () => resetTrafficMutation.mutate(row.original.id) },
-              { label: '重置订阅密钥与 UUID', icon: <KeyRound />, onSelect: () => resetSecretMutation.mutate(row.original.id) },
-              { label: '删除用户', icon: <Trash2 className="text-danger" />, onSelect: () => destroyUserMutation.mutate(row.original.id) },
+              { label: '清零已用流量', icon: <RotateCcw />, onSelect: () => confirm('清零用户流量', `将对 ${row.original.email} 执行清零用户流量。此操作无法撤销。`, () => resetTrafficMutation.mutateAsync(row.original.id)) },
+              { label: '重置订阅密钥与 UUID', icon: <KeyRound />, onSelect: () => confirm('重置订阅密钥', `将对 ${row.original.email} 执行重置订阅密钥。此操作无法撤销。`, () => resetSecretMutation.mutateAsync(row.original.id)) },
+              { label: '删除用户', icon: <Trash2 className="text-danger" />, onSelect: () => confirm('删除用户', `将对 ${row.original.email} 执行删除用户。此操作无法撤销。`, () => destroyUserMutation.mutateAsync(row.original.id)) },
             ]}
           />
         ),
       },
     ],
-    [destroyUserMutation, resetSecretMutation, resetTrafficMutation],
+    [confirm, destroyUserMutation, resetSecretMutation, resetTrafficMutation],
   );
 
   return (
     <div className="space-y-5">
+      {dialog}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold text-foreground">用户管理</h1>
@@ -452,7 +492,8 @@ export function UsersPage() {
               type="button"
               variant="danger"
               size="sm"
-              onClick={() => batchBanMutation.mutate()}
+              disabled={usersQuery.isFetching || usersQuery.isError || !usersQuery.data?.total}
+              onClick={() => confirm('封禁筛选结果', `将封禁所有匹配筛选条件的用户，当前共有 ${usersQuery.data?.total} 位，包含其他分页。`, () => batchBanMutation.mutateAsync())}
             >
               <Ban className="h-3.5 w-3.5" />
               <span>封禁筛选结果</span>
@@ -504,10 +545,57 @@ export function UsersPage() {
         </div>
       </div>
 
+      {usersQuery.isError ? <ReadError query={usersQuery} /> : (
       <DataTable
         columns={columns}
         data={usersQuery.data?.data ?? []}
         isLoading={usersQuery.isLoading}
+        getRowId={(r) => String(r.id)}
+        rowSelection={rowSelection}
+        onRowSelectionChange={setRowSelection}
+        rowContextMenu={(u) => [
+          { label: '编辑详情与配额', icon: <Edit3 className="h-4 w-4" />, onSelect: () => openEditUser(u) },
+          {
+            label: '复制用户邮箱',
+            icon: <Copy className="h-4 w-4" />,
+            onSelect: () => {
+              void navigator.clipboard.writeText(u.email);
+              toast.success(`已复制 ${u.email}`);
+            },
+          },
+          {
+            label: '清零已用流量',
+            icon: <RotateCcw className="h-4 w-4" />,
+            onSelect: () =>
+              confirm(
+                '清零用户流量',
+                `将对 ${u.email} 执行清零用户流量。此操作无法撤销。`,
+                () => resetTrafficMutation.mutateAsync(u.id),
+              ),
+          },
+          {
+            label: '重置订阅密钥与 UUID',
+            icon: <KeyRound className="h-4 w-4" />,
+            onSelect: () =>
+              confirm(
+                '重置订阅密钥',
+                `将对 ${u.email} 执行重置订阅密钥。此操作无法撤销。`,
+                () => resetSecretMutation.mutateAsync(u.id),
+              ),
+          },
+          'separator',
+          {
+            label: '删除用户',
+            icon: <Trash2 className="h-4 w-4" />,
+            destructive: true,
+            onSelect: () =>
+              confirm(
+                '删除用户',
+                `将对 ${u.email} 执行删除用户。此操作无法撤销。`,
+                () => destroyUserMutation.mutateAsync(u.id),
+              ),
+          },
+        ]}
         sorting={sorting}
         onSortingChange={setSorting}
         manualSorting
@@ -517,6 +605,51 @@ export function UsersPage() {
           total: usersQuery.data?.total ?? 0,
           onPageChange: setPage,
         }}
+      />
+      )}
+
+      <BulkActionDock
+        count={selectedUserIds.length}
+        unit="位用户"
+        onClear={() => setRowSelection({})}
+        actions={[
+          {
+            key: 'reset-traffic',
+            label: '批量清零流量',
+            icon: <RotateCcw className="h-3.5 w-3.5" />,
+            loading: resetTrafficMutation.isPending,
+            onClick: () =>
+              confirm(
+                '批量清零选中用户流量',
+                `将依次清零已勾选的 ${selectedUserIds.length} 位用户流量。此操作无法撤销。`,
+                async () => {
+                  await Promise.all(selectedUserIds.map((uid) => resetTrafficMutation.mutateAsync(uid)));
+                  setRowSelection({});
+                },
+              ),
+          },
+          {
+            key: 'reset-secret',
+            label: '批量重置订阅密钥',
+            icon: <KeyRound className="h-3.5 w-3.5" />,
+            loading: resetSecretMutation.isPending,
+            onClick: () =>
+              confirm(
+                '批量重置选中用户订阅密钥',
+                `将重置已勾选的 ${selectedUserIds.length} 位用户的 UUID 与订阅 Token。`,
+                async () => {
+                  await Promise.all(selectedUserIds.map((uid) => resetSecretMutation.mutateAsync(uid)));
+                  setRowSelection({});
+                },
+              ),
+          },
+          {
+            key: 'export-csv',
+            label: '导出当前列表 CSV',
+            icon: <Download className="h-3.5 w-3.5" />,
+            onClick: () => void handleExportCsv(),
+          },
+        ]}
       />
 
       {/* Advanced Filter Drawer */}

@@ -27,6 +27,7 @@ pub const REDIS_QUEUE_PROCESSING_KEY: &str = "xboard:{jobs}:processing";
 /// Asynchronous background jobs replacing Laravel Horizon queues (`app/Jobs/*`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum AsyncJob {
+    NodeAlert(crate::alerts::NodeAlert),
     OrderHandle {
         trade_no: String,
     },
@@ -61,6 +62,7 @@ pub enum AsyncJob {
 impl AsyncJob {
     pub fn queue_name(&self) -> &'static str {
         match self {
+            Self::NodeAlert(event) => event.channel.queue(),
             Self::OrderHandle { .. } => "order_handle",
             Self::SendEmail(_) => "send_email",
             Self::SendTelegram { .. }
@@ -74,6 +76,7 @@ impl AsyncJob {
 
     pub fn job_name(&self) -> &'static str {
         match self {
+            Self::NodeAlert(_) => "NodeAlertJob",
             Self::OrderHandle { .. } => "OrderHandleJob",
             Self::SendEmail(_) => "SendEmailJob",
             Self::SendTelegram { .. } => "SendTelegramJob",
@@ -101,6 +104,7 @@ pub struct JobExecutorDeps {
 impl JobExecutorDeps {
     pub async fn execute(&self, job: &AsyncJob) -> AppResult<()> {
         match job {
+            AsyncJob::NodeAlert(event) => event.send(self).await,
             AsyncJob::OrderHandle { trade_no } => {
                 // M16: Route order state transitions through `OrderService` when available,
                 // ensuring identical surplus/event/reset semantics across HTTP and async jobs!
@@ -371,6 +375,7 @@ impl JobDispatcher {
             "order_handle",
             "send_email",
             "send_telegram",
+            "send_webhook",
             "node_sync",
             "traffic_fetch",
             "stat",
@@ -464,8 +469,8 @@ impl JobDispatcher {
         let _ = recover_stale_pg_jobs(&db, attempts).await;
 
         let notify = Arc::new(Notify::new());
-        // Cap external notification jobs (`send_email`, `send_telegram`) to at most half the workers
-        // so slow SMTP/Telegram endpoints can never starve critical `order_handle` / `node_sync` jobs.
+        // Cap external notification jobs (mail, Telegram, webhook) to at most half the workers
+        // so slow external endpoints can never starve critical `order_handle` / `node_sync` jobs.
         let notification_sem = Arc::new(tokio::sync::Semaphore::new((workers / 2).max(1)));
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let mut handles = Vec::with_capacity(workers + 1);
@@ -537,7 +542,7 @@ impl JobDispatcher {
                                     SELECT id
                                     FROM v2_async_job
                                     WHERE status = 0
-                                      AND queue_name NOT IN ('send_email', 'send_telegram')
+                                      AND queue_name NOT IN ('send_email', 'send_telegram', 'send_webhook')
                                       AND available_at <= NOW()
                                     ORDER BY available_at ASC, id ASC
                                     LIMIT 1
@@ -547,7 +552,7 @@ impl JobDispatcher {
                                     SELECT id
                                     FROM v2_async_job
                                     WHERE status = 0
-                                      AND queue_name IN ('send_email', 'send_telegram')
+                                      AND queue_name IN ('send_email', 'send_telegram', 'send_webhook')
                                       AND available_at <= NOW()
                                     ORDER BY available_at ASC, id ASC
                                     LIMIT 1
@@ -569,7 +574,7 @@ impl JobDispatcher {
 
                             // Release the notification permit immediately if we claimed a non-notification job.
                             let is_notification_job =
-                                matches!(queue_name.as_str(), "send_email" | "send_telegram");
+                                matches!(queue_name.as_str(), "send_email" | "send_telegram" | "send_webhook");
                             let _held_notif_permit = if is_notification_job {
                                 notif_permit
                             } else {

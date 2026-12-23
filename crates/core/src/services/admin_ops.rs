@@ -14,11 +14,9 @@ use crate::error::{AppError, AppResult};
 use crate::models::{Order, Plan, PlanPeriod, Ticket, TicketMessage, User};
 use crate::redis_pool::RuntimeRedisCache;
 use crate::services::mail::{MailService, SendMailRequest};
+use crate::services::order::{OpenOrderPolicy, apply_open_order_in_tx};
 use crate::services::random_hex_32;
 use crate::services::telegram::TelegramTicketReplier;
-use crate::services::traffic_reset::{
-    SOURCE_ORDER, calculate_next_reset_time, reset_user_traffic_in_tx,
-};
 use crate::services::traffic_reset_admin::{TrafficResetService, days_in_month};
 use crate::settings::SettingService;
 
@@ -529,181 +527,26 @@ impl AdminOpsStore for PgRedisAdminOpsStore {
                 return Ok(None);
             };
 
-            let mut user: User =
+            let user: User =
                 sqlx::query_as("SELECT * FROM v2_user WHERE id = $1 FOR UPDATE")
                     .bind(order.user_id)
                     .fetch_optional(&mut *tx)
                     .await?
                     .ok_or_else(|| AppError::NotFound("用户不存在".to_string()))?;
 
-            // Re-verify plan capacity limit before activating a non-renewal / non-reset order
-            // for a user not already holding this plan.
-            if let Some(cap) = plan.capacity_limit
-                && order.order_type != Order::TYPE_RENEWAL
-                && order.order_type != Order::TYPE_RESET_TRAFFIC
-                && user.plan_id != Some(plan.id)
-            {
-                let active_excluding_self: i64 = sqlx::query_scalar(
-                    r#"
-                    SELECT COUNT(*)::bigint
-                    FROM v2_user
-                    WHERE plan_id = $1
-                      AND id <> $2
-                      AND (expired_at IS NULL OR expired_at >= $3)
-                    "#,
-                )
-                .bind(plan.id)
-                .bind(user.id)
-                .bind(now)
-                .fetch_one(&mut *tx)
-                .await?;
-                if active_excluding_self >= i64::from(cap) {
-                    tx.rollback().await?;
-                    return Err(AppError::business(400, 400, "当前套餐已售罄"));
-                }
-            }
-
-            if let Some(credit) = order.surplus_credit
-                && credit > 0
-            {
-                user.balance = user.balance.saturating_add(credit);
-            }
-
-            if let Some(ref surplus_ids) = order.surplus_order_ids
-                && !surplus_ids.0.is_empty()
-            {
-                sqlx::query("UPDATE v2_order SET status = $1, updated_at = NOW() WHERE id = ANY($2)")
-                    .bind(Order::STATUS_DISCOUNTED)
-                    .bind(&surplus_ids.0)
-                    .execute(&mut *tx)
-                    .await?;
-            }
-
-            let period = PlanPeriod::parse_flexible(&order.period)
-                .ok_or_else(|| AppError::validation("无效的套餐周期"))?;
-
-            match period {
-                PlanPeriod::Onetime => {
-                    reset_user_traffic_in_tx(
-                        &mut tx,
-                        &mut user,
-                        Some(&plan),
-                        policy.system_reset_method,
-                        SOURCE_ORDER,
-                        now,
-                    )
-                    .await?;
-                    user.transfer_enable =
-                        crate::services::guest::plan_transfer_to_bytes(plan.transfer_enable);
-                    user.plan_id = Some(plan.id);
-                    user.group_id = plan.group_id;
-                    user.expired_at = None;
-                    user.next_reset_at = None;
-                }
-                PlanPeriod::ResetTraffic => {
-                    reset_user_traffic_in_tx(
-                        &mut tx,
-                        &mut user,
-                        Some(&plan),
-                        policy.system_reset_method,
-                        SOURCE_ORDER,
-                        now,
-                    )
-                    .await?;
-                }
-                recurring => {
-                    let was_lifetime = user.expired_at.is_none();
-                    if order.order_type == Order::TYPE_UPGRADE {
-                        user.expired_at = Some(now);
-                    }
-                    let base = match user.expired_at {
-                        Some(exp) if exp > now => exp,
-                        _ => now,
-                    };
-                    let months = period_months(recurring)
-                        .ok_or_else(|| AppError::validation("无效的套餐周期"))?;
-                    user.transfer_enable =
-                        crate::services::guest::plan_transfer_to_bytes(plan.transfer_enable);
-                    user.plan_id = Some(plan.id);
-                    user.group_id = plan.group_id;
-                    user.expired_at = Some(add_calendar_months(base, months));
-
-                    let event_id = match order.order_type {
-                        Order::TYPE_NEW_PURCHASE => policy.new_order_event_id,
-                        Order::TYPE_RENEWAL => policy.renew_order_event_id,
-                        Order::TYPE_UPGRADE => policy.change_order_event_id,
-                        _ => 0,
-                    };
-                    if was_lifetime
-                        || order.order_type == Order::TYPE_NEW_PURCHASE
-                        || event_id == 1
-                    {
-                        reset_user_traffic_in_tx(
-                            &mut tx,
-                            &mut user,
-                            Some(&plan),
-                            policy.system_reset_method,
-                            SOURCE_ORDER,
-                            now,
-                        )
-                        .await?;
-                    } else {
-                        user.next_reset_at = calculate_next_reset_time(
-                            &user,
-                            Some(&plan),
-                            policy.system_reset_method,
-                            now,
-                        );
-                    }
-                }
-            }
-
-            user.speed_limit = plan.speed_limit;
-            user.device_limit = plan.device_limit;
-
-            let updated_user: User = sqlx::query_as(
-                r#"
-                UPDATE v2_user
-                SET balance = $1,
-                    u = $2,
-                    d = $3,
-                    transfer_enable = $4,
-                    plan_id = $5,
-                    group_id = $6,
-                    expired_at = $7,
-                    speed_limit = $8,
-                    device_limit = $9,
-                    next_reset_at = $10,
-                    last_reset_at = $11,
-                    reset_count = $12,
-                    updated_at = NOW()
-                WHERE id = $13
-                RETURNING *
-                "#,
+            let (completed_order, updated_user) = apply_open_order_in_tx(
+                &mut tx,
+                &order,
+                user,
+                &plan,
+                OpenOrderPolicy {
+                    system_reset_method: policy.system_reset_method,
+                    new_order_event_id: policy.new_order_event_id,
+                    renew_order_event_id: policy.renew_order_event_id,
+                    change_order_event_id: policy.change_order_event_id,
+                },
+                now,
             )
-            .bind(user.balance)
-            .bind(user.u)
-            .bind(user.d)
-            .bind(user.transfer_enable)
-            .bind(user.plan_id)
-            .bind(user.group_id)
-            .bind(user.expired_at)
-            .bind(user.speed_limit)
-            .bind(user.device_limit)
-            .bind(user.next_reset_at)
-            .bind(user.last_reset_at)
-            .bind(user.reset_count)
-            .bind(user.id)
-            .fetch_one(&mut *tx)
-            .await?;
-
-            let completed_order: Order = sqlx::query_as(
-                "UPDATE v2_order SET status = $1, updated_at = NOW() WHERE id = $2 AND status = $3 RETURNING *",
-            )
-            .bind(Order::STATUS_COMPLETED)
-            .bind(order.id)
-            .bind(Order::STATUS_PROCESSING)
-            .fetch_one(&mut *tx)
             .await?;
 
             tx.commit().await?;

@@ -1,3 +1,5 @@
+import { useCurrency } from '@/lib/useCurrency';
+import { ReadError } from '@/components/Centre';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import {
@@ -81,6 +83,7 @@ function GrowthBadge({ value }: { value: number }) {
 }
 
 export function DashboardPage() {
+  const symbol = useCurrency();
   const [rankDay, setRankDay] = useState<'today' | 'yesterday'>('today');
 
   const statsQuery = useQuery({
@@ -174,8 +177,10 @@ export function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <Button asChild size="sm"><Link to="/insights">运营数据中心</Link></Button>
+          <Button asChild size="sm" variant="outline"><Link to="/operations">自动化运维中心</Link></Button>
           {systemStatusQuery.data && (
-            <span className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-secondary shadow-2xs">
+            <Glass variant="regular" className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-secondary">
               <span
                 className={cn(
                   'h-2 w-2 rounded-full',
@@ -183,7 +188,7 @@ export function DashboardPage() {
                 )}
               />
               <span>调度器: {systemStatusQuery.data.schedule ? '运行中' : '待机'}</span>
-            </span>
+            </Glass>
           )}
           <Button
             type="button"
@@ -198,6 +203,8 @@ export function DashboardPage() {
         </div>
       </div>
 
+      {statsQuery.isError && <ReadError query={statsQuery} />}
+      {orderTrendQuery.isError && <ReadError query={orderTrendQuery} />}
       {/* Primary KPI Grid */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Glass variant="regular" className="rounded-2xl p-5">
@@ -209,7 +216,7 @@ export function DashboardPage() {
           </div>
           <div className="mt-3 flex items-baseline justify-between gap-2">
             <span className="font-[var(--font-display)] text-2xl font-bold text-foreground tabular-nums">
-              {formatCents(s?.todayIncome)}
+              {formatCents(s?.todayIncome, symbol)}
             </span>
             {s && <GrowthBadge value={s.dayIncomeGrowth} />}
           </div>
@@ -227,13 +234,13 @@ export function DashboardPage() {
           </div>
           <div className="mt-3 flex items-baseline justify-between gap-2">
             <span className="font-[var(--font-display)] text-2xl font-bold text-foreground tabular-nums">
-              {formatCents(s?.currentMonthIncome)}
+              {formatCents(s?.currentMonthIncome, symbol)}
             </span>
             {s && <GrowthBadge value={s.monthIncomeGrowth} />}
           </div>
           <p className="mt-2.5 text-xs text-muted tabular-nums">
-            上月实收: {formatCents(s?.lastMonthIncome)} · 待审佣金:{' '}
-            {formatCents(s?.commissionPendingTotal)}
+            上月实收: {formatCents(s?.lastMonthIncome, symbol)} · 待审佣金:{' '}
+            {formatCents(s?.commissionPendingTotal, symbol)}
           </p>
         </Glass>
 
@@ -287,9 +294,9 @@ export function DashboardPage() {
             <div>
               <h2 className="text-base font-bold text-foreground">近期收入与返佣趋势</h2>
               <p className="mt-0.5 text-xs text-secondary tabular-nums">
-                区间总实收 {formatCents(orderTrendQuery.data?.summary.paid_total)}（
+                区间总实收 {formatCents(orderTrendQuery.data?.summary.paid_total, symbol)}（
                 {orderTrendQuery.data?.summary.paid_count ?? 0} 笔）· 佣金支出{' '}
-                {formatCents(orderTrendQuery.data?.summary.commission_total)}
+                {formatCents(orderTrendQuery.data?.summary.commission_total, symbol)}
               </p>
             </div>
           </div>
@@ -327,7 +334,7 @@ export function DashboardPage() {
                   <Area
                     type="monotone"
                     dataKey="paidYuan"
-                    name="实收金额 (元)"
+                    name={`实收金额 (${symbol})`}
                     stroke="var(--brand)"
                     strokeWidth={2.2}
                     fill="url(#paidFill)"
@@ -335,7 +342,7 @@ export function DashboardPage() {
                   <Area
                     type="monotone"
                     dataKey="commissionYuan"
-                    name="佣金支出 (元)"
+                    name={`佣金支出 (${symbol})`}
                     stroke="var(--success)"
                     strokeWidth={1.8}
                     fill="url(#commFill)"
@@ -445,7 +452,7 @@ export function DashboardPage() {
             {formatBytes(s?.totalTraffic.total)}
           </p>
           <p className="mt-1 text-xs text-muted">
-            本月已结佣金: {formatCents(s?.currentMonthCommissionPayout)}
+            本月已结佣金: {formatCents(s?.currentMonthCommissionPayout, symbol)}
           </p>
         </Glass>
       </div>

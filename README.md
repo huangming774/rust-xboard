@@ -375,6 +375,8 @@ docker compose rm -sf xboard-rust && docker compose up -d
 | `APP_HOST` / `APP_PORT` | 否 | `0.0.0.0` / `7001` | HTTP & WebSocket 监听地址与端口 |
 | `DATABASE_URL` | **是** | — | 运行时 PostgreSQL 连接串（推荐最小权限 DML 角色 `xboard_app`） |
 | `MIGRATION_DATABASE_URL` | 推荐 | 空（复用 `DATABASE_URL`） | 仅用于启动执行 SQLx 迁移的非超管 schema 拥有者连接串（`xboard_migrator`），迁移完立即关闭 |
+| `OPS_ALERT_EMAIL` | 否 | 空 | 节点异常与恢复告警收件地址，需配置 SMTP |
+| `OPS_ALERT_WEBHOOK_URL` | 否 | 空 | 节点告警公网 HTTPS 接收端，[载荷与重试规则](docs/OPERATIONS.md) |
 | `RUN_MIGRATIONS` | 否 | `true` | 是否在启动时自动运行 SQLx 迁移 |
 | `DATABASE_MAX_CONNECTIONS` / `MIN` | 否 | `32` / `4` | PostgreSQL 连接池上下限 |
 | `REDIS_URL` | 否 | 空 | 可选 Redis 读缓存地址；配合后台「启用 Redis 缓存」开关动态生效 |
@@ -447,8 +449,8 @@ rust-xboard/
 
 ```bash
 # 推送版本标签即可自动触发 Release 与对应版本的 GHCR 多架构镜像发布
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 ---
@@ -492,6 +494,7 @@ cd ../web-admin && pnpm install && pnpm run gen:api && pnpm run typecheck && pnp
 
 ## 📚 相关文档
 
+- **运营报表、告警渠道与监控口径**：[配置及升级指南](docs/OPERATIONS.md)
 - ⚡ **性能基准与 Rust 重写提升报告**：[docs/BENCHMARK.md](docs/BENCHMARK.md)
 - 📘 **架构设计规范**：[docs/REWRITE_SPEC.md](docs/REWRITE_SPEC.md)
 - 📗 **迭代、安全审计与性能优化清单**：[docs/PROGRESS.md](docs/PROGRESS.md)

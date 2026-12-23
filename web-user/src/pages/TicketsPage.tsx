@@ -1,3 +1,4 @@
+import { QueryFailure } from '@/components/QueryFailure';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ArrowRight, Plus } from 'lucide-react';
@@ -8,6 +9,7 @@ import { Card, SegmentedControl } from '@/components/ui/controls';
 import { Modal } from '@/components/ui/dialog';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TableRowsSkeleton } from '@/components/ui/skeleton';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/providers/i18n';
@@ -82,8 +84,8 @@ export function TicketsPage() {
         </Button>
       </div>
 
-      {ticketsQuery.isLoading ? (
-        <Card className="rounded-2xl p-8 text-sm text-secondary">{t('common.loading')}</Card>
+      {ticketsQuery.isError && !ticketsQuery.data ? <QueryFailure query={ticketsQuery} /> : ticketsQuery.isLoading ? (
+        <TableRowsSkeleton rows={5} cols={6} />
       ) : tickets.length === 0 ? (
         <Card className="rounded-2xl p-10 text-center text-sm text-secondary">
           {t('common.empty')}

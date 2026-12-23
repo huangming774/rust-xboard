@@ -7,6 +7,8 @@ pub mod coupon;
 pub mod device;
 pub mod gift_card;
 pub mod guest;
+pub mod insights;
+pub mod monitoring;
 pub mod mail;
 pub mod node_registry;
 pub mod order;

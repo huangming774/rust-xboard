@@ -383,6 +383,16 @@ pub struct OrderWithRelations {
 /// Transactional repository abstraction enforcing PostgreSQL `SELECT ... FOR UPDATE` locks
 /// across order creation, balance/coupon deduction, payment callback idempotency, opening, and cancellation.
 pub trait OrderStore: Send + Sync {
+    fn preview_order(
+        &self,
+        _user_id: i64,
+        _req: OrderSaveRequest,
+        _policy: OrderPolicyConfig,
+        _now: DateTime<Utc>,
+    ) -> BoxFuture<'_, AppResult<OrderQuote>> {
+        Box::pin(async { Err(AppError::validation("Order preview unavailable")) })
+    }
+
     fn create_order_tx(
         &self,
         user_id: i64,
@@ -459,6 +469,233 @@ pub struct PgOrderStore {
     db: PgPool,
 }
 
+/// Policy subset required when activating entitlements for a processing order.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OpenOrderPolicy {
+    pub system_reset_method: i16,
+    pub new_order_event_id: i64,
+    pub renew_order_event_id: i64,
+    pub change_order_event_id: i64,
+}
+
+impl From<&OrderPolicyConfig> for OpenOrderPolicy {
+    fn from(value: &OrderPolicyConfig) -> Self {
+        Self {
+            system_reset_method: value.system_reset_method,
+            new_order_event_id: value.new_order_event_id,
+            renew_order_event_id: value.renew_order_event_id,
+            change_order_event_id: value.change_order_event_id,
+        }
+    }
+}
+
+/// Applies entitlement activation, surplus discounting, traffic reset, `v2_subscription_extension`
+/// recording, and order completion inside an active PostgreSQL transaction.
+///
+/// Caller MUST already hold `FOR UPDATE` row locks in strict global order:
+/// `v2_plan -> v2_order -> v2_user`, and verify `order.status == Order::STATUS_PROCESSING`.
+pub(crate) async fn apply_open_order_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    order: &Order,
+    mut user: User,
+    plan: &Plan,
+    policy: OpenOrderPolicy,
+    now: DateTime<Utc>,
+) -> AppResult<(Order, User)> {
+    // Re-verify plan capacity limit before activating a non-renewal / non-reset order
+    // for a user who is not already holding this plan.
+    if let Some(cap) = plan.capacity_limit
+        && order.order_type != Order::TYPE_RENEWAL
+        && order.order_type != Order::TYPE_RESET_TRAFFIC
+        && user.plan_id != Some(plan.id)
+    {
+        let active_excluding_self: i64 = sqlx::query_scalar(
+            r#"
+            SELECT COUNT(*)::bigint
+            FROM v2_user
+            WHERE plan_id = $1
+              AND id <> $2
+              AND (expired_at IS NULL OR expired_at >= $3)
+            "#,
+        )
+        .bind(plan.id)
+        .bind(user.id)
+        .bind(now)
+        .fetch_one(&mut **tx)
+        .await?;
+        if active_excluding_self >= i64::from(cap) {
+            return Err(AppError::business(400, 400, "Current product is sold out"));
+        }
+    }
+
+    if let Some(credit) = order.surplus_credit
+        && credit > 0
+    {
+        user.balance = user.balance.saturating_add(credit);
+    }
+
+    if let Some(ref ids) = order.surplus_order_ids
+        && !ids.0.is_empty()
+    {
+        sqlx::query("UPDATE v2_order SET status = $1, updated_at = $2 WHERE id = ANY($3)")
+            .bind(Order::STATUS_DISCOUNTED)
+            .bind(now)
+            .bind(&ids.0)
+            .execute(&mut **tx)
+            .await?;
+    }
+
+    let period = PlanPeriod::parse_flexible(&order.period)
+        .ok_or_else(|| AppError::business(400, 400, "无效的套餐周期"))?;
+    let plan_bytes = plan_transfer_to_bytes(plan.transfer_enable);
+
+    let previous_due = user.expired_at.filter(|_| user.plan_id.is_some());
+    match period {
+        PlanPeriod::Onetime => {
+            reset_user_traffic_in_tx(
+                tx,
+                &mut user,
+                Some(plan),
+                policy.system_reset_method,
+                SOURCE_ORDER,
+                now,
+            )
+            .await?;
+            user.transfer_enable = plan_bytes;
+            user.plan_id = Some(plan.id);
+            user.group_id = plan.group_id;
+            user.expired_at = None;
+            user.next_reset_at = None;
+        }
+        PlanPeriod::ResetTraffic => {
+            reset_user_traffic_in_tx(
+                tx,
+                &mut user,
+                Some(plan),
+                policy.system_reset_method,
+                SOURCE_ORDER,
+                now,
+            )
+            .await?;
+        }
+        _ => {
+            let months = period
+                .months()
+                .ok_or_else(|| AppError::business(400, 400, "无效的套餐周期"))?;
+            let was_lifetime = user.expired_at.is_none();
+            if order.order_type == Order::TYPE_UPGRADE {
+                user.expired_at = Some(now);
+            }
+            let base_exp = user
+                .expired_at
+                .map(|exp| if exp < now { now } else { exp })
+                .unwrap_or(now);
+            let new_expired_at = add_months_clamped(base_exp, months);
+
+            user.transfer_enable = plan_bytes;
+            user.plan_id = Some(plan.id);
+            user.group_id = plan.group_id;
+            user.expired_at = Some(new_expired_at);
+
+            let event_id = match order.order_type {
+                Order::TYPE_NEW_PURCHASE => policy.new_order_event_id,
+                Order::TYPE_RENEWAL => policy.renew_order_event_id,
+                Order::TYPE_UPGRADE => policy.change_order_event_id,
+                _ => 0,
+            };
+            if was_lifetime
+                || order.order_type == Order::TYPE_NEW_PURCHASE
+                || event_id == 1
+            {
+                reset_user_traffic_in_tx(
+                    tx,
+                    &mut user,
+                    Some(plan),
+                    policy.system_reset_method,
+                    SOURCE_ORDER,
+                    now,
+                )
+                .await?;
+            } else {
+                user.next_reset_at = calculate_next_reset_time(
+                    &user,
+                    Some(plan),
+                    policy.system_reset_method,
+                    now,
+                );
+            }
+        }
+    }
+
+    if let Some(due) = previous_due
+        && period != PlanPeriod::ResetTraffic
+        && user.expired_at.is_none_or(|end| end > due)
+    {
+        sqlx::query(
+            "INSERT INTO v2_subscription_extension(user_id,due_at,extended_at)
+             VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+        )
+        .bind(user.id)
+        .bind(due)
+        .bind(now)
+        .execute(&mut **tx)
+        .await?;
+    }
+
+    user.speed_limit = plan.speed_limit;
+    user.device_limit = plan.device_limit;
+
+    let updated_user: User = sqlx::query_as(
+        r#"
+        UPDATE v2_user
+        SET balance = $1,
+            u = $2,
+            d = $3,
+            transfer_enable = $4,
+            plan_id = $5,
+            group_id = $6,
+            expired_at = $7,
+            speed_limit = $8,
+            device_limit = $9,
+            next_reset_at = $10,
+            last_reset_at = $11,
+            reset_count = $12,
+            updated_at = $13
+        WHERE id = $14
+        RETURNING *
+        "#,
+    )
+    .bind(user.balance)
+    .bind(user.u)
+    .bind(user.d)
+    .bind(user.transfer_enable)
+    .bind(user.plan_id)
+    .bind(user.group_id)
+    .bind(user.expired_at)
+    .bind(user.speed_limit)
+    .bind(user.device_limit)
+    .bind(user.next_reset_at)
+    .bind(user.last_reset_at)
+    .bind(user.reset_count)
+    .bind(now)
+    .bind(user.id)
+    .fetch_one(&mut **tx)
+    .await?;
+
+    let completed_order: Order = sqlx::query_as(
+        "UPDATE v2_order SET status = $1, updated_at = $2 WHERE id = $3 AND status = $4 RETURNING *",
+    )
+    .bind(Order::STATUS_COMPLETED)
+    .bind(now)
+    .bind(order.id)
+    .bind(Order::STATUS_PROCESSING)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or_else(|| AppError::business(409, 409, "Order status conflict during open"))?;
+
+    Ok((completed_order, updated_user))
+}
+
 impl PgOrderStore {
     pub fn new(db: PgPool) -> Self {
         Self { db }
@@ -490,7 +727,7 @@ impl PgOrderStore {
             .await?
             .ok_or_else(|| AppError::business(400, 400, "订阅不存在"))?;
 
-        let Some(mut order): Option<Order> = sqlx::query_as(
+        let Some(order): Option<Order> = sqlx::query_as(
             "SELECT * FROM v2_order WHERE id = $1 FOR UPDATE",
         )
         .bind(order_id)
@@ -506,264 +743,107 @@ impl PgOrderStore {
             return Ok(None);
         }
 
-        let mut user: User = sqlx::query_as("SELECT * FROM v2_user WHERE id = $1 FOR UPDATE")
+        let user: User = sqlx::query_as("SELECT * FROM v2_user WHERE id = $1 FOR UPDATE")
             .bind(order.user_id)
             .fetch_optional(&mut *tx)
             .await?
             .ok_or_else(|| AppError::business(400, 400, "The user does not exist"))?;
 
-        // Re-verify plan capacity limit before activating a non-renewal / non-reset order
-        // for a user who is not already holding this plan.
-        if let Some(cap) = plan.capacity_limit
-            && order.order_type != Order::TYPE_RENEWAL
-            && order.order_type != Order::TYPE_RESET_TRAFFIC
-            && user.plan_id != Some(plan.id)
-        {
-            let active_excluding_self: i64 = sqlx::query_scalar(
-                r#"
-                SELECT COUNT(*)::bigint
-                FROM v2_user
-                WHERE plan_id = $1
-                  AND id <> $2
-                  AND (expired_at IS NULL OR expired_at >= $3)
-                "#,
-            )
-            .bind(plan.id)
-            .bind(user.id)
-            .bind(now)
-            .fetch_one(&mut *tx)
-            .await?;
-            if active_excluding_self >= i64::from(cap) {
-                tx.rollback().await?;
-                return Err(AppError::business(400, 400, "Current product is sold out"));
-            }
-        }
-
-        if let Some(credit) = order.surplus_credit
-            && credit > 0
-        {
-            user.balance = user.balance.saturating_add(credit);
-        }
-
-        if let Some(ref ids) = order.surplus_order_ids
-            && !ids.0.is_empty()
-        {
-            sqlx::query(
-                "UPDATE v2_order SET status = $1, updated_at = $2 WHERE id = ANY($3)",
-            )
-            .bind(Order::STATUS_DISCOUNTED)
-            .bind(now)
-            .bind(&ids.0)
-            .execute(&mut *tx)
-            .await?;
-        }
-
-        let period = PlanPeriod::parse_flexible(&order.period).ok_or_else(|| {
-            AppError::business(400, 400, "无效的套餐周期")
-        })?;
-        let plan_bytes = plan_transfer_to_bytes(plan.transfer_enable);
-
-        let mut already_reset = false;
-        match period {
-            PlanPeriod::Onetime => {
-                reset_user_traffic_in_tx(
-                    &mut tx,
-                    &mut user,
-                    Some(&plan),
-                    policy.system_reset_method,
-                    SOURCE_ORDER,
-                    now,
-                )
-                .await?;
-                already_reset = true;
-                user.transfer_enable = plan_bytes;
-                user.plan_id = Some(plan.id);
-                user.group_id = plan.group_id;
-                user.expired_at = None;
-                user.next_reset_at = None;
-            }
-            PlanPeriod::ResetTraffic => {
-                reset_user_traffic_in_tx(
-                    &mut tx,
-                    &mut user,
-                    Some(&plan),
-                    policy.system_reset_method,
-                    SOURCE_ORDER,
-                    now,
-                )
-                .await?;
-                already_reset = true;
-            }
-            _ => {
-                let months = period
-                    .months()
-                    .ok_or_else(|| AppError::business(400, 400, "无效的套餐周期"))?;
-                let was_lifetime = user.expired_at.is_none();
-                if order.order_type == Order::TYPE_UPGRADE {
-                    user.expired_at = Some(now);
-                }
-                let base_exp = user
-                    .expired_at
-                    .map(|exp| if exp < now { now } else { exp })
-                    .unwrap_or(now);
-                let new_expired_at = add_months_clamped(base_exp, months);
-
-                user.transfer_enable = plan_bytes;
-                user.plan_id = Some(plan.id);
-                user.group_id = plan.group_id;
-                user.expired_at = Some(new_expired_at);
-
-                let event_id = match order.order_type {
-                    Order::TYPE_NEW_PURCHASE => policy.new_order_event_id,
-                    Order::TYPE_RENEWAL => policy.renew_order_event_id,
-                    Order::TYPE_UPGRADE => policy.change_order_event_id,
-                    _ => 0,
-                };
-                if was_lifetime
-                    || order.order_type == Order::TYPE_NEW_PURCHASE
-                    || event_id == 1
-                {
-                    reset_user_traffic_in_tx(
-                        &mut tx,
-                        &mut user,
-                        Some(&plan),
-                        policy.system_reset_method,
-                        SOURCE_ORDER,
-                        now,
-                    )
-                    .await?;
-                    already_reset = true;
-                } else {
-                    user.next_reset_at = calculate_next_reset_time(
-                        &user,
-                        Some(&plan),
-                        policy.system_reset_method,
-                        now,
-                    );
-                }
-            }
-        }
-        let _ = already_reset;
-
-        user.speed_limit = plan.speed_limit;
-        user.device_limit = plan.device_limit;
-
-        sqlx::query(
-            r#"
-            UPDATE v2_user
-            SET balance = $1,
-                u = $2,
-                d = $3,
-                transfer_enable = $4,
-                plan_id = $5,
-                group_id = $6,
-                expired_at = $7,
-                speed_limit = $8,
-                device_limit = $9,
-                next_reset_at = $10,
-                last_reset_at = $11,
-                reset_count = $12,
-                updated_at = $13
-            WHERE id = $14
-            "#,
-        )
-        .bind(user.balance)
-        .bind(user.u)
-        .bind(user.d)
-        .bind(user.transfer_enable)
-        .bind(user.plan_id)
-        .bind(user.group_id)
-        .bind(user.expired_at)
-        .bind(user.speed_limit)
-        .bind(user.device_limit)
-        .bind(user.next_reset_at)
-        .bind(user.last_reset_at)
-        .bind(user.reset_count)
-        .bind(now)
-        .bind(user.id)
-        .execute(&mut *tx)
-        .await?;
-
-        let updated = sqlx::query(
-            "UPDATE v2_order SET status = $1, updated_at = $2 WHERE id = $3 AND status = $4",
-        )
-        .bind(Order::STATUS_COMPLETED)
-        .bind(now)
-        .bind(order.id)
-        .bind(Order::STATUS_PROCESSING)
-        .execute(&mut *tx)
-        .await?;
-
-        if updated.rows_affected() != 1 {
-            return Err(AppError::business(409, 409, "Order status conflict during open"));
-        }
-
-        order.status = Order::STATUS_COMPLETED;
-        order.updated_at = now;
+        let (completed_order, _) =
+            apply_open_order_in_tx(&mut tx, &order, user, &plan, policy.into(), now).await?;
         tx.commit().await?;
-        Ok(Some(order))
+        Ok(Some(completed_order))
     }
 }
 
-impl OrderStore for PgOrderStore {
-    fn create_order_tx(
-        &self,
+#[derive(Debug, Serialize, ToSchema)]
+pub struct OrderQuote {
+    pub base_amount: i64,
+    pub discount_amount: Option<i64>,
+    pub coupon_discount: i64,
+    pub member_discount: i64,
+    pub surplus_amount: Option<i64>,
+    pub surplus_credit: Option<i64>,
+    pub balance_amount: Option<i64>,
+    pub total_amount: i64,
+    pub order_type: i16,
+}
+
+struct PricedOrder {
+    quote: OrderQuote,
+    user: User,
+    plan: Plan,
+    period: PlanPeriod,
+    locked_coupon: Option<Coupon>,
+    coupon_id: Option<i64>,
+    surplus_order_ids: Option<Vec<i64>>,
+}
+
+impl PgOrderStore {
+    async fn price(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
         user_id: i64,
-        req: OrderSaveRequest,
-        policy: OrderPolicyConfig,
+        req: &OrderSaveRequest,
+        policy: &OrderPolicyConfig,
         now: DateTime<Utc>,
-    ) -> BoxFuture<'_, AppResult<Order>> {
-        Box::pin(async move {
-            let mut tx = self.db.begin().await?;
-
-            // Global lock order: v2_coupon -> v2_plan -> v2_user
-            let locked_coupon: Option<Coupon> = if let Some(ref raw_code) = req.coupon_code
-                && !raw_code.trim().is_empty()
-            {
-                let code = raw_code.trim();
-                let c: Option<Coupon> = sqlx::query_as(
-                    "SELECT * FROM v2_coupon WHERE code = $1 FOR UPDATE",
-                )
-                .bind(code)
-                .fetch_optional(&mut *tx)
-                .await?;
-                Some(c.ok_or_else(|| AppError::business(400, 400, "Invalid coupon"))?)
+        lock: bool,
+    ) -> AppResult<PricedOrder> {
+        // Global lock order: v2_coupon -> v2_plan -> v2_user
+        let locked_coupon: Option<Coupon> = if let Some(ref raw_code) = req.coupon_code
+            && !raw_code.trim().is_empty()
+        {
+            let code = raw_code.trim();
+            let c: Option<Coupon> = sqlx::query_as(if lock {
+                "SELECT * FROM v2_coupon WHERE code = $1 FOR UPDATE"
             } else {
-                None
-            };
-
-            let plan: Plan = sqlx::query_as("SELECT * FROM v2_plan WHERE id = $1 FOR UPDATE")
-                .bind(req.plan_id)
-                .fetch_optional(&mut *tx)
-                .await?
-                .ok_or_else(|| {
-                    AppError::business(400, 400, "Subscription plan does not exist")
-                })?;
-
-            let user: User = sqlx::query_as("SELECT * FROM v2_user WHERE id = $1 FOR UPDATE")
-                .bind(user_id)
-                .fetch_optional(&mut *tx)
-                .await?
-                .ok_or_else(|| AppError::business(400, 400, "The user does not exist"))?;
-
-            // Reject if user already has an unpaid (0) or processing (1) order
-            let has_unpaid: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM v2_order WHERE user_id = $1 AND status IN (0, 1))",
-            )
-            .bind(user.id)
-            .fetch_one(&mut *tx)
+                "SELECT * FROM v2_coupon WHERE code = $1"
+            })
+            .bind(code)
+            .fetch_optional(&mut **tx)
             .await?;
-            if has_unpaid {
-                return Err(AppError::business(
-                    400,
-                    400,
-                    "You have an unpaid or pending order, please try again later or cancel it",
-                ));
-            }
+            Some(c.ok_or_else(|| AppError::business(400, 400, "Invalid coupon"))?)
+        } else {
+            None
+        };
 
-            let active_user_count: i64 = if plan.capacity_limit.is_some() {
-                sqlx::query_scalar(
-                    r#"
+        let plan: Plan = sqlx::query_as(if lock {
+            "SELECT * FROM v2_plan WHERE id = $1 FOR UPDATE"
+        } else {
+            "SELECT * FROM v2_plan WHERE id = $1"
+        })
+        .bind(req.plan_id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or_else(|| AppError::business(400, 400, "Subscription plan does not exist"))?;
+
+        let user: User = sqlx::query_as(if lock {
+            "SELECT * FROM v2_user WHERE id = $1 FOR UPDATE"
+        } else {
+            "SELECT * FROM v2_user WHERE id = $1"
+        })
+        .bind(user_id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or_else(|| AppError::business(400, 400, "The user does not exist"))?;
+
+        // Reject if user already has an unpaid (0) or processing (1) order
+        let has_unpaid: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM v2_order WHERE user_id = $1 AND status IN (0, 1))",
+        )
+        .bind(user.id)
+        .fetch_one(&mut **tx)
+        .await?;
+        if has_unpaid {
+            return Err(AppError::business(
+                400,
+                400,
+                "You have an unpaid or pending order, please try again later or cancel it",
+            ));
+        }
+
+        let active_user_count: i64 = if plan.capacity_limit.is_some() {
+            sqlx::query_scalar(
+                r#"
                     SELECT (
                         (
                             SELECT COUNT(*)::bigint
@@ -784,191 +864,261 @@ impl OrderStore for PgOrderStore {
                         )
                     )::bigint
                     "#,
-                )
-                .bind(plan.id)
-                .bind(now)
-                .fetch_one(&mut *tx)
-                .await?
-            } else {
-                0
-            };
+            )
+            .bind(plan.id)
+            .bind(now)
+            .fetch_one(&mut **tx)
+            .await?
+        } else {
+            0
+        };
 
-            let (period, base_amount) =
-                validate_plan_purchase(&plan, &user, &req.period, active_user_count, now)?;
+        let (period, base_amount) =
+            validate_plan_purchase(&plan, &user, &req.period, active_user_count, now)?;
 
-            // Validate & decrement coupon inside the same transaction
-            let mut coupon_id: Option<i64> = None;
-            if let Some(ref coupon) = locked_coupon {
-                let user_used: i64 = if coupon.limit_use_with_user.is_some() {
-                    sqlx::query_scalar(
-                        r#"
+        // Validate coupon inside the same transaction
+        let mut coupon_id: Option<i64> = None;
+        if let Some(ref coupon) = locked_coupon {
+            let user_used: i64 = if coupon.limit_use_with_user.is_some() {
+                sqlx::query_scalar(
+                    r#"
                         SELECT COUNT(*)::bigint
                         FROM v2_order
                         WHERE coupon_id = $1
                           AND user_id = $2
                           AND status NOT IN (0, 2)
                         "#,
-                    )
-                    .bind(coupon.id)
-                    .bind(user.id)
-                    .fetch_one(&mut *tx)
-                    .await?
-                } else {
-                    0
-                };
+                )
+                .bind(coupon.id)
+                .bind(user.id)
+                .fetch_one(&mut **tx)
+                .await?
+            } else {
+                0
+            };
 
-                validate_coupon_rules(
-                    coupon,
-                    Some(plan.id),
-                    Some(period.as_key()),
-                    user_used,
-                    now,
-                )?;
+            validate_coupon_rules(coupon, Some(plan.id), Some(period.as_key()), user_used, now)?;
 
-                if coupon.limit_use.is_some() {
-                    let dec = sqlx::query(
-                        r#"
-                        UPDATE v2_coupon
-                        SET limit_use = limit_use - 1, updated_at = $1
-                        WHERE id = $2 AND limit_use > 0
-                        "#,
-                    )
-                    .bind(now)
-                    .bind(coupon.id)
-                    .execute(&mut *tx)
-                    .await?;
-                    if dec.rows_affected() != 1 {
-                        return Err(AppError::business(
-                            400,
-                            400,
-                            "This coupon is no longer available",
-                        ));
-                    }
-                }
-                coupon_id = Some(coupon.id);
+            coupon_id = Some(coupon.id);
+        }
+
+        let (discount_amount, mut total_amount) =
+            compute_discounts(base_amount, locked_coupon.as_ref(), user.discount);
+
+        // Determine order type & surplus credit for plan upgrades
+        let mut surplus_amount: Option<i64> = None;
+        let mut surplus_credit: Option<i64> = None;
+        let mut surplus_order_ids: Option<Vec<i64>> = None;
+
+        let is_active_sub = user.expired_at.is_none_or(|exp| exp > now);
+        let order_type = if period == PlanPeriod::ResetTraffic {
+            Order::TYPE_RESET_TRAFFIC
+        } else if user.plan_id.is_some() && user.plan_id != Some(plan.id) && is_active_sub {
+            if !policy.plan_change_enable {
+                return Err(AppError::business(
+                    400,
+                    400,
+                    "目前不允许更改订阅，请联系客服或提交工单操作",
+                ));
             }
-
-            let (discount_amount, mut total_amount) =
-                compute_discounts(base_amount, locked_coupon.as_ref(), user.discount);
-
-            // Determine order type & surplus credit for plan upgrades
-            let mut surplus_amount: Option<i64> = None;
-            let mut surplus_credit: Option<i64> = None;
-            let mut surplus_order_ids: Option<Vec<i64>> = None;
-
-            let is_active_sub = user.expired_at.is_none_or(|exp| exp > now);
-            let order_type = if period == PlanPeriod::ResetTraffic {
-                Order::TYPE_RESET_TRAFFIC
-            } else if user.plan_id.is_some() && user.plan_id != Some(plan.id) && is_active_sub {
-                if !policy.plan_change_enable {
-                    return Err(AppError::business(
-                        400,
-                        400,
-                        "目前不允许更改订阅，请联系客服或提交工单操作",
-                    ));
-                }
-                if policy.surplus_enable {
-                    let (calc_surplus, ids) = if user.expired_at.is_none() {
-                        let last_onetime: Option<Order> = sqlx::query_as(
-                            r#"
+            if policy.surplus_enable {
+                let (calc_surplus, ids) = if user.expired_at.is_none() {
+                    let last_onetime: Option<Order> = sqlx::query_as(
+                        r#"
                             SELECT * FROM v2_order
                             WHERE user_id = $1 AND period = 'onetime' AND status = $2
                             ORDER BY id DESC LIMIT 1
                             "#,
-                        )
-                        .bind(user.id)
-                        .bind(Order::STATUS_COMPLETED)
-                        .fetch_optional(&mut *tx)
-                        .await?;
+                    )
+                    .bind(user.id)
+                    .bind(Order::STATUS_COMPLETED)
+                    .fetch_optional(&mut **tx)
+                    .await?;
 
-                        if let Some(last) = last_onetime {
-                            let paid_total = last
-                                .total_amount
-                                .saturating_add(last.balance_amount.unwrap_or(0));
-                            let s = compute_onetime_surplus(
-                                paid_total,
-                                user.transfer_enable,
-                                user.total_used_traffic(),
-                            );
-                            let ids: Vec<i64> = sqlx::query_scalar(
-                                r#"
+                    if let Some(last) = last_onetime {
+                        let paid_total = last
+                            .total_amount
+                            .saturating_add(last.balance_amount.unwrap_or(0));
+                        let s = compute_onetime_surplus(
+                            paid_total,
+                            user.transfer_enable,
+                            user.total_used_traffic(),
+                        );
+                        let ids: Vec<i64> = sqlx::query_scalar(
+                            r#"
                                 SELECT id FROM v2_order
                                 WHERE user_id = $1
                                   AND period != 'reset_traffic'
                                   AND status = $2
                                 "#,
-                            )
-                            .bind(user.id)
-                            .bind(Order::STATUS_COMPLETED)
-                            .fetch_all(&mut *tx)
-                            .await?;
-                            (s, ids)
-                        } else {
-                            (0, Vec::new())
-                        }
+                        )
+                        .bind(user.id)
+                        .bind(Order::STATUS_COMPLETED)
+                        .fetch_all(&mut **tx)
+                        .await?;
+                        (s, ids)
                     } else {
-                        let completed: Vec<Order> = sqlx::query_as(
-                            r#"
+                        (0, Vec::new())
+                    }
+                } else {
+                    let completed: Vec<Order> = sqlx::query_as(
+                        r#"
                             SELECT * FROM v2_order
                             WHERE user_id = $1
                               AND period NOT IN ('reset_traffic', 'onetime')
                               AND status = $2
                             ORDER BY id ASC
                             "#,
-                        )
-                        .bind(user.id)
-                        .bind(Order::STATUS_COMPLETED)
-                        .fetch_all(&mut *tx)
-                        .await?;
+                    )
+                    .bind(user.id)
+                    .bind(Order::STATUS_COMPLETED)
+                    .fetch_all(&mut **tx)
+                    .await?;
 
-                        let current_plan_bytes = if let Some(curr_pid) = user.plan_id {
-                            let cp: Option<i64> = sqlx::query_scalar(
-                                "SELECT transfer_enable FROM v2_plan WHERE id = $1",
-                            )
-                            .bind(curr_pid)
-                            .fetch_optional(&mut *tx)
-                            .await?;
-                            cp.map(plan_transfer_to_bytes)
-                        } else {
-                            None
-                        };
-
-                        compute_periodic_surplus(
-                            &completed,
-                            now,
-                            current_plan_bytes,
-                            user.total_used_traffic(),
-                            policy.change_order_event_id == 1,
-                        )
+                    let current_plan_bytes = if let Some(curr_pid) = user.plan_id {
+                        let cp: Option<i64> =
+                            sqlx::query_scalar("SELECT transfer_enable FROM v2_plan WHERE id = $1")
+                                .bind(curr_pid)
+                                .fetch_optional(&mut **tx)
+                                .await?;
+                        cp.map(plan_transfer_to_bytes)
+                    } else {
+                        None
                     };
 
-                    if calc_surplus > 0 {
-                        surplus_amount = Some(calc_surplus);
-                    }
-                    if !ids.is_empty() {
-                        surplus_order_ids = Some(ids);
-                    }
-                    if calc_surplus >= total_amount {
-                        let credit = calc_surplus - total_amount;
-                        if credit > 0 {
-                            surplus_credit = Some(credit);
-                        }
-                        total_amount = 0;
-                    } else {
-                        total_amount -= calc_surplus;
-                    }
-                }
-                Order::TYPE_UPGRADE
-            } else if user.plan_id == Some(plan.id) && is_active_sub {
-                Order::TYPE_RENEWAL
-            } else {
-                Order::TYPE_NEW_PURCHASE
-            };
+                    compute_periodic_surplus(
+                        &completed,
+                        now,
+                        current_plan_bytes,
+                        user.total_used_traffic(),
+                        policy.change_order_event_id == 1,
+                    )
+                };
 
-            // Deduct available user balance atomically (`WHERE balance >= $deduct`)
-            let mut balance_amount: Option<i64> = None;
-            if user.balance > 0 && total_amount > 0 {
-                let deduct = user.balance.min(total_amount);
+                if calc_surplus > 0 {
+                    surplus_amount = Some(calc_surplus);
+                }
+                if !ids.is_empty() {
+                    surplus_order_ids = Some(ids);
+                }
+                if calc_surplus >= total_amount {
+                    let credit = calc_surplus - total_amount;
+                    if credit > 0 {
+                        surplus_credit = Some(credit);
+                    }
+                    total_amount = 0;
+                } else {
+                    total_amount -= calc_surplus;
+                }
+            }
+            Order::TYPE_UPGRADE
+        } else if user.plan_id == Some(plan.id) && is_active_sub {
+            Order::TYPE_RENEWAL
+        } else {
+            Order::TYPE_NEW_PURCHASE
+        };
+
+        // Compute the applicable balance without reserving it.
+        let mut balance_amount: Option<i64> = None;
+        if user.balance > 0 && total_amount > 0 {
+            let deduct = user.balance.min(total_amount);
+            balance_amount = Some(deduct);
+            total_amount -= deduct;
+        }
+
+        let coupon_discount = compute_discounts(base_amount, locked_coupon.as_ref(), None)
+            .0
+            .unwrap_or(0);
+        Ok(PricedOrder {
+            quote: OrderQuote {
+                base_amount,
+                discount_amount,
+                coupon_discount,
+                member_discount: discount_amount.unwrap_or(0) - coupon_discount,
+                surplus_amount,
+                surplus_credit,
+                balance_amount,
+                total_amount,
+                order_type,
+            },
+            user,
+            plan,
+            period,
+            locked_coupon,
+            coupon_id,
+            surplus_order_ids,
+        })
+    }
+}
+
+impl OrderStore for PgOrderStore {
+    fn preview_order(
+        &self,
+        user_id: i64,
+        req: OrderSaveRequest,
+        policy: OrderPolicyConfig,
+        now: DateTime<Utc>,
+    ) -> BoxFuture<'_, AppResult<OrderQuote>> {
+        Box::pin(async move {
+            let mut tx = self.db.begin().await?;
+            sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                .execute(&mut *tx)
+                .await?;
+            let priced = Self::price(&mut tx, user_id, &req, &policy, now, false).await?;
+            tx.commit().await?;
+            Ok(priced.quote)
+        })
+    }
+
+    fn create_order_tx(
+        &self,
+        user_id: i64,
+        req: OrderSaveRequest,
+        policy: OrderPolicyConfig,
+        now: DateTime<Utc>,
+    ) -> BoxFuture<'_, AppResult<Order>> {
+        Box::pin(async move {
+            let mut tx = self.db.begin().await?;
+
+            let PricedOrder {
+                quote,
+                user,
+                plan,
+                period,
+                locked_coupon,
+                coupon_id,
+                surplus_order_ids,
+            } = Self::price(&mut tx, user_id, &req, &policy, now, true).await?;
+            let OrderQuote {
+                total_amount,
+                balance_amount,
+                discount_amount,
+                surplus_amount,
+                surplus_credit,
+                order_type,
+                ..
+            } = quote;
+            if let Some(coupon) = locked_coupon.as_ref().filter(|c| c.limit_use.is_some()) {
+                let dec = sqlx::query(
+                    r#"
+                        UPDATE v2_coupon
+                        SET limit_use = limit_use - 1, updated_at = $1
+                        WHERE id = $2 AND limit_use > 0
+                        "#,
+                )
+                .bind(now)
+                .bind(coupon.id)
+                .execute(&mut *tx)
+                .await?;
+                if dec.rows_affected() != 1 {
+                    return Err(AppError::business(
+                        400,
+                        400,
+                        "This coupon is no longer available",
+                    ));
+                }
+            }
+            if let Some(deduct) = balance_amount {
                 let updated = sqlx::query(
                     r#"
                     UPDATE v2_user
@@ -984,8 +1134,6 @@ impl OrderStore for PgOrderStore {
                 if updated.rows_affected() != 1 {
                     return Err(AppError::business(400, 400, "Insufficient balance"));
                 }
-                balance_amount = Some(deduct);
-                total_amount -= deduct;
             }
 
             // Invite commission calculation
@@ -1990,6 +2138,17 @@ impl OrderService {
             invite_commission_pct: self.settings.get_i64("invite_commission", 10).await?,
             system_reset_method: self.settings.get_i64("reset_traffic_method", 1).await? as i16,
         })
+    }
+
+    /// Calculates all deductions at a consistent read-only snapshot.
+    pub async fn preview_order(
+        &self,
+        user_id: i64,
+        req: OrderSaveRequest,
+    ) -> AppResult<OrderQuote> {
+        self.store
+            .preview_order(user_id, req, self.load_policy().await?, Utc::now())
+            .await
     }
 
     /// Creates a new subscription order inside a locked transaction (`V1\User\OrderController@save`).

@@ -85,7 +85,13 @@ pub struct OfflineServerInfo {
 
 /// Storage abstraction used by periodic background jobs (allows in-memory unit testing).
 pub trait JobMaintenanceStore: Send + Sync {
-    fn pop_pending_traffic_exceeded_users(&self, limit: usize) -> BoxFuture<'_, AppResult<Vec<i64>>>;
+    fn monitoring_db(&self) -> Option<&PgPool> {
+        None
+    }
+    fn pop_pending_traffic_exceeded_users(
+        &self,
+        limit: usize,
+    ) -> BoxFuture<'_, AppResult<Vec<i64>>>;
     /// Leases pending quota-exceeded check user IDs without deleting them upfront,
     /// allowing automatic retry after lease expiry if querying or notification fails.
     fn claim_pending_traffic_exceeded_users(
@@ -212,6 +218,9 @@ impl PgRedisJobMaintenanceStore {
 }
 
 impl JobMaintenanceStore for PgRedisJobMaintenanceStore {
+    fn monitoring_db(&self) -> Option<&PgPool> {
+        Some(&self.db)
+    }
     fn pop_pending_traffic_exceeded_users(
         &self,
         limit: usize,
@@ -515,6 +524,10 @@ impl JobMaintenanceStore for PgRedisJobMaintenanceStore {
                 two_months_ago,
             )
             .await?;
+            sqlx::query("DELETE FROM v2_node_daily_bytes WHERE day < $1")
+                .bind(now.date_naive() - Duration::days(3660))
+                .execute(&self.db)
+                .await?;
             let audit_log_deleted = delete_in_chunks(
                 &self.db,
                 "DELETE FROM v2_admin_audit_log WHERE ctid IN (SELECT ctid FROM v2_admin_audit_log WHERE created_at < $1 LIMIT 5000)",
@@ -1250,10 +1263,14 @@ impl ScheduledTasks {
         res
     }
 
-    /// 10. `check:server` (every 5 minutes) — detect nodes offline >30m & notify Telegram admins.
+    /// 10. `check:server` (every 5 minutes) — record node health and enqueue state transitions.
     pub async fn run_check_server(&self, now: DateTime<Utc>) -> AppResult<Option<u64>> {
         let started = Instant::now();
         let res = run_with_lock(&self.lock, "lock:job:check_server", 240, || async {
+            if let Some(db) = self.store.monitoring_db() {
+                let telegram = !self.settings.get_string("telegram_bot_token", "").await?.trim().is_empty();
+                return crate::alerts::observe(db, &self.node_registry, now, telegram).await;
+            }
             let offline_before_ts = (now - Duration::minutes(30)).timestamp();
             let candidates = self.store.list_offline_servers(offline_before_ts).await?;
             let mut alerted: u64 = 0;

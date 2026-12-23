@@ -1,8 +1,14 @@
 import {
+  Checkbox as GlassCheckbox,
+  ContextMenu as GlassContextMenu,
   Glass,
+  Menu as GlassMenu,
   Progress as GlassProgress,
   SegmentedControl as GlassSegmentedControl,
+  Slider as GlassSlider,
+  Stepper as GlassStepper,
   Switch as GlassSwitch,
+  TabBar as GlassTabBar,
 } from 'glisse';
 import {
   forwardRef,
@@ -16,6 +22,12 @@ import { cn } from '@/lib/utils';
 
 /** iOS-style Liquid Glass switch: `checked` / `onCheckedChange(checked)`. Needs a label. */
 export const Switch = GlassSwitch;
+export const Checkbox = GlassCheckbox;
+export const Slider = GlassSlider;
+export const Stepper = GlassStepper;
+export const Menu = GlassMenu;
+export const ContextMenu = GlassContextMenu;
+export const TabBar = GlassTabBar;
 
 export type ProgressTone = 'brand' | 'warning' | 'danger' | 'success';
 
@@ -77,6 +89,7 @@ export function SegmentedControl<T extends string>({
   onValueChange: (next: T) => void;
 }) {
   const [hostEl, setHostEl] = useState<HTMLDivElement | null>(null);
+  const [wrapEl, setWrapEl] = useState<HTMLDivElement | null>(null);
   const isFullWidth = Boolean(className && /\b(xb-field|w-full)\b/.test(className));
   const hasExplicitTabWidth = Boolean(
     style && '--lg-tab-width' in (style as Record<string, unknown>),
@@ -87,22 +100,23 @@ export function SegmentedControl<T extends string>({
   const [tabWidth, setTabWidth] = useState<number | null>(null);
 
   useEffect(() => {
-    if (hasExplicitTabWidth || !hostEl || items.length === 0) {
+    const targetEl = isFullWidth ? wrapEl : hostEl;
+    if (hasExplicitTabWidth || !targetEl || items.length === 0) {
       setTabWidth(null);
       return;
     }
 
     const measure = () => {
       if (isFullWidth) {
-        const cs = getComputedStyle(hostEl);
-        const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
-        const innerWidth = hostEl.clientWidth - padX;
+        if (!wrapEl) return;
+        const innerWidth = wrapEl.clientWidth;
         if (innerWidth > 0) {
           setTabWidth(innerWidth / items.length);
         }
         return;
       }
 
+      if (!hostEl) return;
       const labelNodes = hostEl.querySelectorAll<HTMLElement>('.lg-tab-labels .lg-tab-text');
       let maxLabelWidth = 0;
       labelNodes.forEach((node) => {
@@ -115,14 +129,15 @@ export function SegmentedControl<T extends string>({
 
     measure();
     const rafId = requestAnimationFrame(measure);
+    let roRafId = 0;
 
-    const resizeObserver = new ResizeObserver(measure);
-    resizeObserver.observe(hostEl);
-    if (isFullWidth && hostEl.parentElement) {
-      resizeObserver.observe(hostEl.parentElement);
-    }
+    const resizeObserver = new ResizeObserver(() => {
+      cancelAnimationFrame(roRafId);
+      roRafId = requestAnimationFrame(measure);
+    });
+    resizeObserver.observe(targetEl);
 
-    const dialog = hostEl.closest('dialog');
+    const dialog = targetEl.closest('dialog');
     let dialogObserver: MutationObserver | null = null;
     if (dialog) {
       dialogObserver = new MutationObserver(() => {
@@ -134,21 +149,25 @@ export function SegmentedControl<T extends string>({
 
     return () => {
       cancelAnimationFrame(rafId);
+      cancelAnimationFrame(roRafId);
       resizeObserver.disconnect();
       dialogObserver?.disconnect();
     };
-  }, [hasExplicitTabWidth, hostEl, isFullWidth, items.length, itemsSignature]);
+  }, [hasExplicitTabWidth, hostEl, isFullWidth, items.length, itemsSignature, wrapEl]);
 
   const mergedStyle =
     tabWidth !== null
       ? ({ ...style, '--lg-tab-width': `${tabWidth}px` } as CSSProperties)
       : style;
 
-  return (
+  // Never pass width: 100% directly to .lg-segmented so bar.clientWidth always equals N * --lg-tab-width.
+  const strippedClassName = className?.replace(/\b(xb-field|w-full)\b/g, '').trim() || undefined;
+
+  const control = (
     <GlassSegmentedControl
       ref={setHostEl}
       {...props}
-      className={className}
+      className={isFullWidth ? undefined : className}
       style={mergedStyle}
       items={items.map((item) => ({ value: item.value, label: item.label }))}
       value={value}
@@ -158,6 +177,16 @@ export function SegmentedControl<T extends string>({
       }}
     />
   );
+
+  if (isFullWidth) {
+    return (
+      <div ref={setWrapEl} className={cn('block w-full min-w-0', strippedClassName)}>
+        {control}
+      </div>
+    );
+  }
+
+  return control;
 }
 
 /**

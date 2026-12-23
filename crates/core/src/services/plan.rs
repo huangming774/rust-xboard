@@ -85,7 +85,12 @@ pub fn validate_plan_purchase(
     }
 
     if period == PlanPeriod::ResetTraffic {
-        if !user_is_subscription_available(user, now) || user.plan_id != Some(plan.id) {
+        // Exhaustion blocks access to nodes, but must not prevent topping up the same plan.
+        if user.banned
+            || user.transfer_enable <= 0
+            || user.expired_at.is_some_and(|end| end <= now)
+            || user.plan_id != Some(plan.id)
+        {
             return Err(AppError::business(
                 400,
                 400,
@@ -398,6 +403,26 @@ mod tests {
             created_at: now,
             updated_at: now,
         }
+    }
+
+    #[test]
+    fn exhausted_user_can_only_reset_their_current_unexpired_plan() {
+        let now = Utc::now();
+        let mut plan = sample_plan(false, false, true);
+        plan.prices.0.insert("reset_traffic".into(), 350);
+        let mut user = sample_user(Some(plan.id), None);
+        user.d = user.transfer_enable;
+        let reset = |u: &User| validate_plan_purchase(&plan, u, "reset_price", 0, now);
+        assert!(!user_is_subscription_available(&user, now));
+        assert_eq!(reset(&user).unwrap().1, 350);
+        user.banned = true;
+        assert!(reset(&user).is_err());
+        user.banned = false;
+        user.expired_at = Some(now);
+        assert!(reset(&user).is_err());
+        user.expired_at = None;
+        user.plan_id = Some(plan.id + 1);
+        assert!(reset(&user).is_err());
     }
 
     #[test]

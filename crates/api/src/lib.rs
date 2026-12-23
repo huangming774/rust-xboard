@@ -1,4 +1,5 @@
 pub mod extractors;
+pub mod latency;
 pub mod rate_limit;
 pub mod response;
 pub mod routes;
@@ -436,6 +437,7 @@ pub fn build_router_with_openapi(state: AppState) -> (Router, utoipa::openapi::O
             Duration::from_secs(30),
         ));
 
+    let latencies = state.latencies.clone();
     let combined = standard_routes
         .merge(admin_long_running_router)
         .with_state(state)
@@ -467,7 +469,7 @@ pub fn build_router_with_openapi(state: AppState) -> (Router, utoipa::openapi::O
         .layer(SetResponseHeaderLayer::if_not_present(
             CONTENT_SECURITY_POLICY,
             HeaderValue::from_static(
-                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https: wss: ws:; frame-ancestors 'none'; base-uri 'self'",
+                "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; frame-src 'self' https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https: wss: ws:; frame-ancestors 'none'; base-uri 'self'",
             ),
         ))
         .layer(CatchPanicLayer::custom(
@@ -498,6 +500,7 @@ pub fn build_router_with_openapi(state: AppState) -> (Router, utoipa::openapi::O
                 )
             },
         ))
+        .layer(middleware::from_fn_with_state(latencies, latency::measure))
         .layer(PropagateRequestIdLayer::new(X_REQUEST_ID))
         .layer(SetRequestIdLayer::new(X_REQUEST_ID, MakeRequestUuid));
 

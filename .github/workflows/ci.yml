@@ -23,6 +23,18 @@ jobs:
   rust:
     name: Rust Clippy & Tests
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -47,6 +59,11 @@ jobs:
 
       - name: Run Workspace Tests
         run: cargo test --workspace --locked
+
+      - name: Check pricing, reports and alert transitions on PostgreSQL
+        env:
+          DATABASE_URL: postgres://postgres:local_ci_only@127.0.0.1:5432/postgres
+        run: cargo test --locked -p xboard-jobs --test operations_pg -- --ignored
 
   frontend:
     name: Frontend (${{ matrix.app }})
@@ -88,3 +105,11 @@ jobs:
       - name: Build production bundle
         working-directory: ${{ matrix.app }}
         run: pnpm build
+
+      - name: Run user interface regressions
+        if: matrix.app == 'web-user'
+        working-directory: web-user
+        run: |
+          pnpm test
+          pnpm exec playwright install --with-deps chromium
+          pnpm run test:e2e

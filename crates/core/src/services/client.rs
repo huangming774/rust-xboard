@@ -763,12 +763,12 @@ impl ClientService {
                 "is_email_verify": i64::from(self.settings.get_bool("email_verify", true).await?),
                 "is_invite_force": i64::from(self.settings.get_bool("invite_force", false).await?),
                 "email_whitelist_suffix": i64::from(self.settings.get_bool("email_whitelist_suffix", false).await?),
-                "is_captcha": i64::from(self.settings.get_bool("captcha_enable", true).await?),
+                "is_captcha": i64::from(self.settings.get_bool("captcha_enable", false).await?),
                 "captcha_type": self.settings.get_string("captcha_type", "recaptcha").await?,
-                "recaptcha_site_key": self.settings.get_string("recaptcha_site_key", "6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI").await?,
-                "recaptcha_v3_site_key": self.settings.get_string("recaptcha_v3_site_key", "6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI").await?,
+                "recaptcha_site_key": self.settings.get_string("recaptcha_site_key", "").await?,
+                "recaptcha_v3_site_key": self.settings.get_string("recaptcha_v3_site_key", "").await?,
                 "recaptcha_v3_score_threshold": v3_threshold,
-                "turnstile_site_key": self.settings.get_string("turnstile_site_key", "0x4AAAAAAAABkMYinukE8nzUg").await?,
+                "turnstile_site_key": self.settings.get_string("turnstile_site_key", "").await?,
             }),
         );
         cfg.insert(

@@ -95,10 +95,12 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
 export type SelectProps = Omit<ComponentPropsWithoutRef<typeof GlassSelect>, 'items'> & {
   items?: ComponentPropsWithoutRef<typeof GlassSelect>['items'];
   onChange?: ChangeEventHandler<HTMLSelectElement>;
+  /** Allow typing to filter long option lists; otherwise a pick-only Liquid Glass dropdown. */
+  searchable?: boolean;
 };
 
 export const Select = forwardRef<HTMLInputElement, SelectProps>(function Select(
-  { className, children, onChange, onValueChange, items, ...props },
+  { className, children, onChange, onValueChange, items, searchable, ...props },
   ref,
 ) {
   const optionItems = items ?? Children.toArray(children).flatMap((child) => {
@@ -111,10 +113,12 @@ export const Select = forwardRef<HTMLInputElement, SelectProps>(function Select(
       disabled: option.props.disabled,
     }];
   });
+  const pickOnly = searchable === undefined ? optionItems.length <= 12 : !searchable;
   return (
     <GlassSelect
       ref={ref}
-      className={cn('xb-field', className)}
+      className={cn('xb-field', pickOnly && 'xb-dropdown', className)}
+      readOnly={pickOnly}
       items={optionItems}
       empty="无匹配选项"
       onValueChange={(next) => {
