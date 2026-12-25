@@ -109,10 +109,13 @@ jobs:
         working-directory: ${{ matrix.app }}
         run: pnpm build
 
+      - name: Run frontend unit tests
+        working-directory: ${{ matrix.app }}
+        run: pnpm test
+
       - name: Run user interface regressions
         if: matrix.app == 'web-user'
         working-directory: web-user
         run: |
-          pnpm test
           pnpm exec playwright install --with-deps chromium
           pnpm run test:e2e

@@ -1,15 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { RefreshCw } from 'lucide-react';
-import { useState } from 'react';
+import { Activity, BellRing, CheckCircle2, ChevronRight, HardDrive, RefreshCw, TriangleAlert } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { adminPathParams, apiClient, unwrapEnvelope } from '@/api/client';
-import { Metric, Panel, ReadError, Table } from '@/components/Centre';
+import { Panel, ReadError, Table } from '@/components/Centre';
+import { ServiceInspector } from '@/components/operations/ServiceInspector';
+import { ServiceMap } from '@/components/operations/ServiceMap';
+import '@/components/operations/operations.css';
 import { Button } from '@/components/ui/button';
 import { SegmentedControl } from '@/components/ui/controls';
 import { SearchField } from '@/components/ui/input';
 import { AdminKpiGridSkeleton } from '@/components/ui/skeleton';
 import { useConfirm } from '@/components/ui/useConfirm';
 import { formatBytes } from '@/lib/format';
+import { freshLoad, incidentChanges, nodeStatus, type IncidentSnapshot, type Service } from '@/lib/operations';
 import { useToast } from '@/providers/toast';
 
 const windows = [{ value: '1', label: '24 小时' }, { value: '7', label: '7 天' }, { value: '30', label: '30 天' }];
@@ -25,7 +29,7 @@ function Usage({ value }: { value?: number | null }) {
   return <span className="inline-flex w-16 flex-col gap-1">
     {value.toFixed(1)}%
     <span className="h-1 overflow-hidden rounded-full bg-subtle">
-      <span className={'block h-full rounded-full ' + (value >= 90 ? 'bg-danger' : 'bg-brand')} style={{ width: value + '%' }} />
+      <span className={'block h-full rounded-full ' + (value >= 90 ? 'bg-danger' : 'bg-brand')} style={{ width: Math.max(0, Math.min(100, value)) + '%' }} />
     </span>
   </span>;
 }
@@ -34,6 +38,11 @@ export function OperationsPage() {
   const [days, setDays] = useState('7');
   const [page, setPage] = useState(1);
   const [keyword, setKeyword] = useState('');
+  const [alertsOnly, setAlertsOnly] = useState(false);
+  const [service, setService] = useState<Service>('nodes');
+  const [selectedId, setSelectedId] = useState<number>();
+  const lastPoll = useRef(0);
+  const lastIncidents = useRef<IncidentSnapshot | null>(null);
   const { confirm, dialog } = useConfirm();
   const cache = useQueryClient();
   const toast = useToast();
@@ -57,16 +66,37 @@ export function OperationsPage() {
 
   const data = query.data;
   const details = data?.details;
+  useEffect(() => {
+    if (!details || query.dataUpdatedAt <= lastPoll.current) return;
+    lastPoll.current = query.dataUpdatedAt;
+    const { snapshot, opened, recovered } = incidentChanges(lastIncidents.current, details.incidents);
+    lastIncidents.current = snapshot;
+    if (opened.length) toast.error(opened.length === 1 ? opened[0].server_name + ' · ' + opened[0].reason
+      : opened.length + ' 个节点出现异常，请查看故障记录');
+    if (recovered.length) toast.success(recovered.length === 1 ? recovered[0].server_name + ' 已恢复'
+      : recovered.length + ' 个节点已恢复');
+  }, [details, query.dataUpdatedAt, toast]);
   const uptime = new Map(details?.availability.map((row) => [row.server_id, row]));
   const open = details?.incidents.filter((incident) => !incident.closed_at) ?? [];
   const currentIssues = details?.nodes.filter((n) => n.issue).length ?? 0;
   const online = details?.nodes.filter((n) => n.online).length ?? 0;
   const queued = details?.queues.reduce((t, q) => t + q.pending, 0) ?? 0;
   const failures = details?.queues.reduce((t, q) => t + q.failed, 0) ?? 0;
-  const redis = data?.redis_state === 'disabled' ? '未启用' : data?.redis_ms == null ? '连接异常' : '正常';
   const now = Date.now() / 1000;
-  const nodes = (details?.nodes ?? []).filter((n) => n.name.toLowerCase().includes(keyword.trim().toLowerCase()))
-    .sort((a,b) => Number(a.online) - Number(b.online) || Number(!!b.issue) - Number(!!a.issue));
+  const unresolved = new Set(open.map((incident) => incident.server_id));
+  const allNodes = [...(details?.nodes ?? [])].sort((a,b) =>
+    Number(!!b.issue) - Number(!!a.issue) || Number(unresolved.has(b.id)) - Number(unresolved.has(a.id))
+    || Number(a.online) - Number(b.online));
+  const nodes = allNodes.filter((n) => (!alertsOnly || n.issue || unresolved.has(n.id))
+    && n.name.toLowerCase().includes(keyword.trim().toLowerCase()));
+  const selected = allNodes.find((n) => n.id === selectedId)
+    ?? allNodes.find((n) => n.issue && freshLoad(n, now))
+    ?? allNodes.find((n) => freshLoad(n, now)) ?? allNodes[0];
+  const inspect = (id: number) => {
+    setSelectedId(id);
+    setService('nodes');
+    document.getElementById('ops-overview')?.scrollIntoView({ block: 'start' });
+  };
   return (
     <div className="min-w-0 space-y-5">
       {dialog}
@@ -83,25 +113,48 @@ export function OperationsPage() {
       {query.isError && <ReadError query={query} />}
       {!data && !query.isError && <AdminKpiGridSkeleton count={5} />}
       {data && <>
-        <Panel title="当前运行状态" tools={<Link className="text-sm text-brand" to="/system">系统设置与审计</Link>}>
-          {details ? (
-            <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 xl:grid-cols-5">
-              <Metric label="节点在线" value={online + ' / ' + details.nodes.length}
-                hint={<a href="#incidents" className={open.length || currentIssues ? 'text-danger' : 'text-success'}>{currentIssues} 个实时异常 · {open.length} 条未恢复</a>} />
-              <Metric label="PostgreSQL" value={data.postgres_ms?.toFixed(1) + ' ms'} hint={'连接池占用 ' + (data.pool_size - data.pool_idle) + ' / ' + data.pool_limit} />
-              <Metric label={data.redis_cluster ? 'Redis Cluster' : 'Redis'} value={redis}
-                hint={data.redis_ms == null ? (data.redis_state === 'disabled' ? '仅使用 PostgreSQL' : '请检查缓存连接') : 'PING ' + data.redis_ms.toFixed(1) + ' ms'} />
-              <Metric label="最慢接口 P95" value={data.routes.length ? data.routes[0]!.p95_ms.toFixed(1) + ' ms' : '—'} hint={<a href="#latency" className="text-brand">查看各接口延迟</a>} />
-              <Metric label="等待处理的任务" value={queued} hint={<a href="#jobs" className={failures ? 'text-danger' : 'text-success'}>{failures} 个失败任务</a>} />
-            </div>
-          ) : <p role="alert" className="text-danger">PostgreSQL 探测失败，节点与任务数据暂时不可用。Redis {redis}。</p>}
-          {open.length > 0 && <div className="mt-4 space-y-2 border-t border-border pt-4 text-sm">
-            {open.slice(0,3).map((incident) => <p key={incident.id} className="break-words text-danger">{incident.server_name} · {incident.reason}，始于 {time(incident.opened_at)}</p>)}
-          </div>}
-        </Panel>
+        <section id="ops-overview" className="ops-console scroll-mt-5" aria-label="当前运行状态">
+          {query.isError && <p role="alert" className="ops-alert">刷新失败，当前展示上次成功获取的数据。</p>}
+          {!details && <p role="alert" className="ops-alert">PostgreSQL 探测失败，节点与任务数据暂时不可用。</p>}
+          <div className="ops-overview">
+            <ServiceMap data={data} selected={service} select={setService} />
+            <ServiceInspector data={data} node={selected} chooseNode={setSelectedId} selected={service} updated={query.dataUpdatedAt} />
+          </div>
+          <div className="ops-summary">
+            <a href="#node-load" onClick={() => { setAlertsOnly(false); setKeyword(''); }}>
+              <span><CheckCircle2 />节点在线</span>
+              <b>{details ? online : '—'} {details && <small>/ {details.nodes.length}</small>}</b>
+            </a>
+            <a href="#incidents">
+              <span><TriangleAlert />未恢复故障</span>
+              <b className={open.length || currentIssues ? 'ops-error' : ''}>{details ? open.length : '—'} {details && <small>实时异常 {currentIssues}</small>}</b>
+            </a>
+            <a href="#latency"><span><Activity />最慢接口 P95</span>
+              <b>{data.routes.length ? data.routes[0].p95_ms.toFixed(1) : '—'} <small>ms</small></b></a>
+            <a href="#jobs"><span><HardDrive />等待任务</span><b>{details ? queued : '—'} {details && <small className={failures ? 'ops-error' : ''}>失败 {failures}</small>}</b></a>
+          </div>
+        </section>
         {details && <>
+          <div className="ops-notifications">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <a href="#incidents" className="inline-flex items-center gap-2 text-sm font-semibold"><BellRing size={16} className="text-brand" />异常与恢复通知<ChevronRight size={14} /></a>
+              {([['Telegram', details.telegram], ['邮件', details.email], ['Webhook', details.webhook]] as const).map(([name, on]) =>
+                <span key={name} className="inline-flex items-center gap-1.5 text-xs text-secondary">
+                  <i className={'h-1.5 w-1.5 rounded-full ' + (on ? 'bg-success' : 'bg-muted/50')} />{name} {on ? '已配置' : '未配置'}
+                </span>)}
+              <Link className="text-xs text-brand sm:ms-auto" to="/settings">通知设置</Link>
+            </div>
+            {open.length > 0 && <div className="mt-3 space-y-1 border-t border-border pt-3 text-xs leading-5">
+              {open.slice(0, 3).map((i) => <p key={i.id} className="break-words text-danger">{i.server_name} · {i.reason}，始于 {time(i.opened_at)}</p>)}
+            </div>}
+          </div>
+          <section id="node-load" className="scroll-mt-5">
           <Panel title="节点与机器负载" tools={
-            <div className="w-52">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <button type="button" aria-pressed={alertsOnly} className="ops-filter" onClick={() => setAlertsOnly(!alertsOnly)}>
+                仅看异常
+              </button>
+              <div className="min-w-0 flex-1 sm:w-52 sm:flex-auto">
               <SearchField
                 aria-label="筛选节点"
                 placeholder="搜索节点名称"
@@ -109,19 +162,20 @@ export function OperationsPage() {
                 value={keyword}
                 onValueChange={setKeyword}
               />
+              </div>
             </div>
           }>
             <div className="divide-y divide-border sm:hidden">
               {!nodes.length && <p className="py-4 text-sm text-secondary">没有匹配的节点。</p>}
               {nodes.map((node) => {
                 const samples = uptime.get(node.id);
-                const fresh = node.sample_at && node.sample_at > now - 600;
+                const fresh = freshLoad(node, now);
                 return (
                   <details key={node.id} className="py-3 text-sm">
                     <summary className="cursor-pointer">
                       <span className="font-semibold">{node.name}</span>
-                      <span className={'float-end text-xs ' + (node.issue ? 'text-danger' : node.online ? 'text-success' : 'text-warning')}>
-                        {node.issue ?? (node.online ? '在线' : node.initializing ? '等待上报' : '心跳延迟')}
+                      <span className={'float-end text-xs ' + (node.issue ? 'text-danger' : node.online && !unresolved.has(node.id) ? 'text-success' : 'text-warning')}>
+                        {nodeStatus(node, unresolved.has(node.id))}
                       </span>
                       <p className="mt-1.5 text-xs text-secondary">
                         {age(node.last_seen)} · {samples ? '可用率 ' + (100 * samples.online / samples.samples).toFixed(2) + '%，采样 ' + samples.samples + ' 次' : '等待可用率采样'}
@@ -132,19 +186,20 @@ export function OperationsPage() {
                         <div key={label} className="grid gap-2"><span>{label}</span>{fresh ? <Usage value={value} /> : '—'}</div>)}
                     </div>
                     <p className="text-xs">{node.averaged ? '节点均速' : '机器带宽'}　↓ {rate(node.rx)}　↑ {rate(node.tx)}</p>
+                    <button className="mt-2 py-1 text-xs text-brand" type="button" onClick={() => inspect(node.id)}>在拓扑中查看</button>
                   </details>
                 );
               })}
             </div>
             <div className="hidden sm:block">
             <Table headings={['节点 / 最近心跳','状态','CPU','内存','磁盘','入站 / 出站','可用率','采样数']}
-              empty={nodes.length ? undefined : keyword ? '没有匹配的节点。' : '暂无启用的节点。'}>
+              empty={nodes.length ? undefined : keyword || alertsOnly ? '没有匹配的节点。' : '暂无启用的节点。'}>
               {nodes.map((n) => {
                 const samples = uptime.get(n.id);
-                const fresh = n.sample_at && n.sample_at > now - 600;
-                return <tr key={n.id}>
-                  <td><strong className="font-medium">{n.name}</strong><p className="mt-1 text-xs text-secondary">{age(n.last_seen)}</p></td>
-                  <td className={n.issue ? 'text-danger' : n.online ? 'text-success' : 'text-warning'}>{n.issue ?? (n.online ? '在线' : n.initializing ? '等待上报' : '心跳延迟')}</td>
+                const fresh = freshLoad(n, now);
+                return <tr key={n.id} className={selected?.id === n.id && service === 'nodes' ? 'bg-brand-soft' : ''}>
+                  <td><button type="button" className="font-medium text-brand hover:underline" onClick={() => inspect(n.id)}>{n.name}</button><p className="mt-1 text-xs text-secondary">{age(n.last_seen)}</p></td>
+                  <td className={n.issue ? 'text-danger' : n.online && !unresolved.has(n.id) ? 'text-success' : 'text-warning'}>{nodeStatus(n, unresolved.has(n.id))}</td>
                   <td>{fresh ? <Usage value={n.cpu} /> : '—'}</td><td>{fresh ? <Usage value={n.memory} /> : '—'}</td>
                   <td>{fresh ? <Usage value={n.disk} /> : '—'}</td><td>{rate(n.rx)} / {rate(n.tx)}
                     {n.averaged && <p className="text-xs text-secondary">节点均速</p>}</td>
@@ -155,6 +210,7 @@ export function OperationsPage() {
             </div>
             <p className="mt-4 text-xs leading-5 text-secondary">每 5 分钟采样。可用率为所选时间内在线采样的占比，未采样时段不计入。优先显示关联机器带宽，缺少上报时按相邻采样的节点流量差计算均速。缺失或过期的数值显示「—」。</p>
           </Panel>
+          </section>
           <section id="incidents" className="scroll-mt-5">
             <Panel title="历史故障与恢复" tools={<span className="text-xs text-secondary">最近 300 条，含尚未恢复的故障</span>}>
               <Table headings={['节点','原因','开始时间','结束时间','持续时间','处理结果']} empty={!details.incidents.length ? '所选时段没有记录到故障。' : undefined}>
@@ -165,16 +221,11 @@ export function OperationsPage() {
                   <td className={i.closed_at ? 'text-secondary' : 'text-danger'}>{i.resolution ?? '未恢复'}</td>
                 </tr>)}
               </Table>
-              <div className="mt-3 flex flex-wrap gap-4 border-t border-border pt-4 text-sm">
-                <strong>通知配置</strong>
-                {[['Telegram',details.telegram],['邮件',details.email],['Webhook',details.webhook]].map(([label,on]) =>
-                  <span key={String(label)} className={on ? 'text-success' : 'text-secondary'}>{label} {on ? '已配置' : '未配置'}</span>)}
-              </div>
               <p className="mt-2 text-xs leading-5 text-secondary">心跳中断 30 分钟或 CPU、内存、磁盘任一达到 90% 时告警。资源回落至 85% 以下或心跳恢复后通知。Telegram 使用管理员绑定，邮件与 Webhook 由部署环境配置。</p>
             </Panel>
           </section>
           <section id="jobs" className="scroll-mt-5">
-            <Panel title="任务队列">
+            <Panel title="任务队列" tools={<Link className="text-sm text-brand" to="/system">系统设置与审计</Link>}>
               <Table headings={['队列','等待中','执行中','失败','最长逾期']} empty={!details.queues.length ? '队列已清空，没有等待中或失败的任务。' : undefined}>
                 {details.queues.map((q) => <tr key={q.name}><td>{q.name}</td><td>{q.pending}</td><td>{q.running}</td>
                   <td className={q.failed ? 'text-danger' : ''}>{q.failed}</td><td>{q.wait_seconds == null ? '—' : q.wait_seconds + ' 秒'}</td></tr>)}
