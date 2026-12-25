@@ -13,6 +13,7 @@
 [![License](https://img.shields.io/badge/License-MIT-10B981.svg)](./Cargo.toml)
 
 <p>
+  <a href="#v040-功能与配置">v0.4.0 功能与配置</a> •
   <a href="#-rust-重写提升了多少同机-php-原版实测对照">性能提升实测</a> •
   <a href="#-核心亮点">核心亮点</a> •
   <a href="#-系统架构">系统架构</a> •
@@ -33,6 +34,21 @@
 > **默认零 Redis 依赖，单库即启**：开箱仅需 **PostgreSQL** 即可运行完整面板、实时节点 WebSocket、分布式定时任务与持久化异步队列；当业务规模增长时，可随时挂载 Redis 并在后台**一键热启用 Redis 读缓存**（无需重启、断开自动熔断回退 PostgreSQL、恢复自动重连）。
 
 **Xboard Rust** 是面向生产环境打造的现代代理运营与节点管理平台。后端采用纯 Rust 单二进制架构（`Axum 0.8` + `Tokio` + `SQLx 0.9` + `utoipa`），前端内置基于 **React 19** 的用户端与管理端双 SPA 静态托管，完整兼容 **V2bX / XrayR / Xboard-Node**（UniProxy HTTP V1/V2 + 原生 WebSocket）及 **11 种主流代理协议与 11 种客户端订阅格式**，并原生对齐 **Xray-core v26.11.9** 最新协议特性。
+
+---
+
+## v0.4.0 功能与配置
+
+登录管理后台后，可从侧栏打开以下页面。管理端路径相对于安装时生成的 `secure_path`。
+
+| 功能 | 入口与用法 |
+| --- | --- |
+| 自动化运维中心 | `/operations` 每 30 秒刷新。点击 3D 拓扑中的节点、PostgreSQL 或 Redis 查看负载、带宽、连接池和探测延迟。后台每 5 分钟巡检节点，按配置发送异常与恢复通知。见[监控与告警](docs/OPERATIONS.md#监控与告警)。 |
+| 运营数据中心 | `/insights` 查看收入、转化、续费、支付渠道和节点成本。系统保存日报和周报，管理员可选择启用 AI 解读。见[报表口径](docs/OPERATIONS.md#报表口径)。 |
+| 智能客服与知识库 | `/ai` 配置聊天模型，`/content` 发布教程。用户可在 AI 助手中查教程、获取设备引导或比较套餐。默认使用关键词检索，可选 pgvector 与 Embedding 混合检索。见[智能客服配置](docs/AI_SUPPORT.md)。 |
+| 工单回复台 | `/tickets` 查看分类和建议回复。管理员可生成 AI 草稿，核对后手动发送。见[工单处理](docs/AI_SUPPORT.md#客服工作台)。 |
+
+已有部署升级时请先备份数据库和配置，按[运维升级步骤](docs/OPERATIONS.md#升级与配置)更新后端与双端前端。旧库可继续使用关键词检索，启用向量检索前请检查[旧数据库配置](docs/AI_SUPPORT.md#旧数据库)。
 
 ---
 
@@ -63,7 +79,7 @@
 
 | 维度 | 能力说明 |
 | :--- | :--- |
-| **🚀 单二进制全栈一体** | 单一 `xboard-api` 二进制内嵌 HTTP API、原生 Axum WebSocket 节点中心、11 项定时任务调度器、持久化异步任务池与双端 SPA 预压缩静态托管（`.zst`/`.br`/`.gz` 直出 + 64 MiB 内存缓存）。 |
+| **🚀 单二进制全栈一体** | 单一 `xboard-api` 二进制内嵌 HTTP API、原生 Axum WebSocket 节点中心、12 项业务定时任务与调度心跳、持久化异步任务池与双端 SPA 预压缩静态托管（`.zst`/`.br`/`.gz` 直出 + 64 MiB 内存缓存）。 |
 | **🐘 PostgreSQL 优先 + Redis 热切换** | 验证码、一次性登录、分布式锁、设备心跳、异步任务队列与多实例 WS Outbox 均由 PostgreSQL 承接；可选开启 Redis L2 读缓存并支持 10s 跨副本状态同步与 15s 自动熔断回退。 |
 | **💰 零浮点精确账务与流量** | 全链路禁用 `f32`/`f64` 计费：余额、订单、佣金统一使用 `i64`（分），流量统一使用 `i64`（字节），倍率与费率采用 `i128` 整数基点（`bps`），数据库聚合使用 `::numeric` 防 `BIGINT` 溢出。 |
 | **🌐 完整节点协议 & Xray v26.11.9** | 全面兼容 UniProxy V1/V2 HTTP（含预序列化 SHA-1 ETag `304`）、Tidalab 兼容接口及原生多路复用 WebSocket；支持 VLESS Encryption（ML-KEM-768）、REALITY ML-DSA-65（`pqv`/`mldsa65Seed`）、XHTTP（`mode`/`extra`/`xmux`/`downloadSettings`）与 `finalmask`。 |
@@ -89,13 +105,13 @@ flowchart TB
         HTTP["REST API & SPA 托管<br/>Auth / Commerce / Admin(dynamic secure_path) / UniProxy V1&V2 / Precompressed SPA"]
         SubEngine["订阅渲染管线<br/>Moka try_get_with 单飞缓存 · HEAD 零正文快路径 · 模板 AST 缓存 · spawn_blocking 隔离"]
         WS["原生 WebSocket 注册中心<br/>写任务先行 · 4 MiB 字节背压 · 120ms 设备广播合并 · PG Outbox 监听器"]
-        Jobs["内置调度器与工作池 (xboard-jobs)<br/>11 项 Cron (PG 分布式锁) · 自适应退避轮询 · 外部通知半数隔离 · available_at 异步重试"]
+        Jobs["内置调度器与工作池 (xboard-jobs)<br/>12 项业务任务 + 每分钟心跳 · PG 分布式锁 · 自适应退避轮询 · 外部通知半数隔离 · available_at 异步重试"]
     end
 
     subgraph Data["数据与外部服务"]
-        PG[("PostgreSQL 16+ / 17 / 18 (必选核心)<br/>xboard_migrator 启后即关 · xboard_app 最小权限 DML<br/>v2_async_job · v2_ws_node_outbox · LISTEN/NOTIFY")]
+        PG[("PostgreSQL 16+ / 17 / 18 (必选核心)<br/>xboard_migrator 启后即关 · xboard_app 最小权限 DML<br/>v2_async_job · v2_ws_node_outbox · LISTEN/NOTIFY · 可选 pgvector")]
         Redis[("Redis 7 (可选热切换)<br/>L2 读缓存 · Auth Pub/Sub 失效 · 15s 自动熔断回退")]
-        Ext["外部集成<br/>7 种支付网关 · Telegram Bot API · Lettre 连接池 SMTP"]
+        Ext["外部集成<br/>7 种支付网关 · Telegram Bot API · SMTP · HTTPS Webhook<br/>可选 Chat Completions 与 Embeddings"]
     end
 
     Browser --> Middleware
@@ -225,7 +241,9 @@ openssl rand -hex 32   # -> JWT_SECRET
 > - `xboard_app`（`DATABASE_URL`）：运行时 API 专用纯 DML 角色（无 DDL/DROP/超管权限）。
 > - 若镜像自带 pgvector（默认镜像已内置），脚本会同时以超管身份启用 `vector` 扩展——`CREATE EXTENSION` 需要超管权限，上述两个角色均不具备。
 
-#### 可选：启用站内智能客服
+#### 可选配置站内智能客服
+
+先准备加密密钥。完成服务启动和管理员初始化后，再在后台执行第 2～4 步。
 
 1. 在 `.env` 中设置独立的 32 字节配置加密密钥（一键安装脚本会自动生成）：
    ```bash
@@ -234,9 +252,9 @@ openssl rand -hex 32   # -> JWT_SECRET
    `AI_MAX_CONCURRENT_STREAMS` 默认值为 `4`，用于单独限制 AI 流式请求并发。缺少加密密钥不影响原面板启动，但无法保存或解密供应商 Key。
 2. 登录管理后台 → **AI 助手配置**，选择 OpenAI 兼容供应商预设或自定义 Base URL，填写模型和 Key，先执行真实聊天测试，再设为默认并开启全局开关。API Key 使用 AES-256-GCM 加密保存，界面只显示是否已配置，留空更新表示保留原 Key。
 3. 按用户和全站设置每日 Token 额度、每分钟请求数与会话保留天数。上下文上限可按模型配置，最高允许 1,000,000 Token，实际容量由供应商和模型决定。系统会预留输出空间并裁剪较早历史。
-4. 如需语义检索，在 **AI 助手 → 知识库混合检索** 选择支持 `/embeddings` 的供应商，填写向量模型并测试。开启后保存，后台会为已发布的公开教程建立 pgvector 索引。详细步骤与旧库升级方式见[知识库混合检索](docs/AI_SUPPORT.md#知识库混合检索)。
+4. 如需语义检索，在 **AI 助手配置 → 知识库混合检索** 选择支持 `/embeddings` 的供应商，填写向量模型 ID，点击「测试向量模型」。打开「启用混合检索」并保存，后台会为已发布的公开教程建立 pgvector 索引。详细步骤与旧库升级方式见[知识库混合检索](docs/AI_SUPPORT.md#知识库混合检索)。
 
-用户可使用公开教程问答、设备引导、在售套餐推荐和通用聊天。工单回复台提供分类、摘要和可编辑草稿，运营数据中心自动保存日报和周报。混合检索、自动工单草稿和自动摘要默认关闭。启用前请阅读[智能客服配置与数据范围](docs/AI_SUPPORT.md)。更换 `AI_CONFIG_ENCRYPTION_KEY` 后旧 Key 将无法解密，需在后台重新填写。
+用户可使用公开教程问答、设备引导、在售套餐推荐和通用聊天。工单回复台提供分类、摘要和可编辑草稿，运营数据中心自动保存日报和周报。混合检索、自动工单草稿和自动解读运营摘要默认关闭。启用前请阅读[智能客服配置与数据范围](docs/AI_SUPPORT.md)。更换 `AI_CONFIG_ENCRYPTION_KEY` 后旧 Key 将无法解密，需在后台重新填写。
 
 反向代理必须支持 SSE：关闭该接口的响应缓冲并保持长连接。例如 Nginx 对 AI 消息接口设置 `proxy_buffering off;`，并使用与模型响应时间匹配的超时；应用响应已包含 `Cache-Control: no-cache, no-transform` 和 `X-Accel-Buffering: no`。
 
@@ -290,9 +308,11 @@ docker compose exec xboard-rust xboard-cli install \
 
 该命令将校验迁移状态、创建管理员账号并自动生成随机 `server_token` 与后台隐藏路径 `secure_path`。
 
-- 健康检查：`GET http://<host>:7001/api/v1/health`
+- 存活检查 `GET http://<host>:7001/api/v1/health` 只验证 API 能响应。数据库和缓存探测结果见管理后台的「自动化运维中心」。
 - 用户端入口：`http://<host>:7001/`
 - 管理端入口：`http://<host>:7001/<install 输出的 secure_path>`
+
+如需在后台关闭后继续接收节点告警，请配置 Telegram、邮件或 Webhook。渠道要求与排查步骤见[运维配置](docs/OPERATIONS.md#升级与配置)。
 
 ### 升级已有部署到 PostgreSQL 18（旧数据卷迁移，可选）
 
@@ -376,10 +396,12 @@ docker compose rm -sf xboard-rust && docker compose up -d
 | `APP_HOST` / `APP_PORT` | 否 | `0.0.0.0` / `7001` | HTTP & WebSocket 监听地址与端口 |
 | `DATABASE_URL` | **是** | — | 运行时 PostgreSQL 连接串（推荐最小权限 DML 角色 `xboard_app`） |
 | `MIGRATION_DATABASE_URL` | 推荐 | 空（复用 `DATABASE_URL`） | 仅用于启动执行 SQLx 迁移的非超管 schema 拥有者连接串（`xboard_migrator`），迁移完立即关闭 |
+| `AI_CONFIG_ENCRYPTION_KEY` | 配置 AI 供应商时必填 | 空 | 独立的 32 字节密钥，可用 `openssl rand -hex 32` 生成。多副本使用相同值，升级时保留原密钥。 |
+| `AI_MAX_CONCURRENT_STREAMS` | 否 | `4` | 每个进程的 AI 流式请求并发上限，范围 `1..=64`。 |
 | `OPS_ALERT_EMAIL` | 否 | 空 | 节点异常与恢复告警收件地址，需配置 SMTP |
 | `OPS_ALERT_WEBHOOK_URL` | 否 | 空 | 节点告警公网 HTTPS 接收端，[载荷与重试规则](docs/OPERATIONS.md) |
 | `RUN_MIGRATIONS` | 否 | `true` | 是否在启动时自动运行 SQLx 迁移 |
-| `DATABASE_MAX_CONNECTIONS` / `MIN` | 否 | `32` / `4` | PostgreSQL 连接池上下限 |
+| `DATABASE_MAX_CONNECTIONS` / `DATABASE_MIN_CONNECTIONS` | 否 | `32` / `4` | PostgreSQL 连接池上下限 |
 | `REDIS_URL` | 否 | 空 | 可选 Redis 读缓存地址；配合后台「启用 Redis 缓存」开关动态生效 |
 | `REDIS_NODES` | 否 | 空 | 逗号分隔的原生 Redis Cluster 初始节点（仅 DB 0）；配合后台「使用 Redis Cluster」开关生效，未保存开关时非空即默认 Cluster |
 | `REDIS_NAMESPACE` | 否 | 空 | 缓存、队列、锁和鉴权频道的部署前缀；共享 Redis 时必须按面板区分 |
@@ -419,9 +441,9 @@ rust-xboard/
 ├── crates/
 │   ├── core/            # 领域模型、SQLx/Redis 存储、最小权限认证、安全、7 支付网关、全部核心服务
 │   ├── protocols/       # 11 种客户端订阅零 IO 纯函数引擎（含模板 AST / 正则缓存与 HEAD 快路径）
-│   ├── jobs/            # 11 项定时任务（PG 分布式锁）与优先级隔离持久化异步工作池
+│   ├── jobs/            # 12 项业务任务、调度心跳、PG 分布式锁与优先级隔离持久化异步工作池
 │   └── api/             # Axum HTTP/WS 路由、限流与并发中间件、预压缩 SPA 托管、OpenAPI 导出与 CLI
-├── migrations/          # SQLx 渐进式迁移（000001 初始化 ~ 000009 队列索引、去重与一致性加固）
+├── migrations/          # SQLx 增量迁移，包含运营报表、节点告警、智能客服与 RAG
 ├── deploy/postgres/     # 01-init-roles.sh（最小权限双角色初始化 + 自动启用 pgvector）
 ├── rules/               # 编译期嵌入的客户端默认分流规则模板
 ├── web-user/            # React 19 + Vite + Tailwind v4 + TanStack 用户端（8 语言含 RTL）
@@ -430,6 +452,9 @@ rust-xboard/
 │   ├── BENCHMARK.md     # Rust 重写性能提升对比与本地 PostgreSQL 18 吞吐量实测报告
 │   ├── REWRITE_SPEC.md  # 架构设计规范与核心契约
 │   ├── PROGRESS.md      # 全阶段迭代、审计加固与性能优化明细
+│   ├── OPERATIONS.md    # 运营报表、运维中心与通知配置
+│   ├── AI_SUPPORT.md    # 智能客服、知识库混合检索与额度
+│   ├── OPS_RAG_DEVELOPMENT.md  # 后续开发任务与验收条件
 │   └── patches/         # Xboard-Node v1.13 适配 Xray-core v26.11.9 补丁
 ├── openapi.json         # 自动导出的 OpenAPI 3.0.3 规范
 ├── install.sh           # VPS 一键安装与全局 `xboard` 快捷运维脚本
@@ -444,14 +469,14 @@ rust-xboard/
 
 | 工作流 | 文件路径 | 触发方式 | 产出内容 |
 | :--- | :--- | :--- | :--- |
-| **CI** | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Push / PR (`main`)、手动触发 | Rust 静态检查与全工作区测试、PostgreSQL 与 pgvector 集成测试、双端类型检查与构建、用户端浏览器测试 |
+| **CI** | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Push / PR (`main`)、手动触发 | Rust 静态检查与全工作区测试、PostgreSQL 与 pgvector 集成测试、双端类型检查、构建与单元测试、用户端浏览器测试 |
 | **Docker Package** | [.github/workflows/docker.yml](.github/workflows/docker.yml) | Push (`main` / `v*` tag)、PR、手动触发 | 原生并行构建 `linux/amd64` + `linux/arm64` 多架构镜像并推送至 `ghcr.io/huangming774/rust-xboard` |
 | **Release** | [.github/workflows/release.yml](.github/workflows/release.yml) | Push `v*` tag、手动触发 | 自动发布 GitHub Release，附带双架构预编译压缩包与 `SHA256SUMS.txt` |
 
 ```bash
-# 推送版本标签即可自动触发 Release 与对应版本的 GHCR 多架构镜像发布
-git tag -a v0.4.0 -m "Release v0.4.0"
-git push origin v0.4.0
+# 将 vX.Y.Z 替换为待发布的新版本号，推送标签触发 Release 与 GHCR 镜像发布
+git tag -a vX.Y.Z -m "Release vX.Y.Z"
+git push origin vX.Y.Z
 ```
 
 ---
@@ -460,42 +485,56 @@ git push origin v0.4.0
 
 ### 环境要求
 
-- **Rust**：`1.88+`（Cargo Workspace 使用 Edition 2024）
-- **Node.js**：`22+` 与 **pnpm** `12`
-- **PostgreSQL**：`16+` / `17` / `18`
-- **Redis**：`7+`（可选，用于高并发读缓存扩展）
+- **Rust** · 当前稳定版，使用 Edition 2024
+- **Node.js** · 22 与 pnpm 12，与 CI 和 Docker 构建保持一致
+- **PostgreSQL** · 16、17 或 18，混合检索和对应集成测试需要 pgvector
+- **Redis** · 7 或以上，可选读缓存
 
 ### 后端校验与构建
 
 ```bash
 # 1. 静态检查（零警告要求）
-cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --all-targets --locked -- -D warnings
 
 # 2. 运行全工作区单元、集成、协议、支付与端到端测试
-cargo test --workspace
+cargo test --workspace --locked
 
 # 3. 重新导出最新 OpenAPI 3.0.3 契约
-cargo run -p xboard-api --bin export-openapi > openapi.json
+cargo run --locked -p xboard-api --bin export-openapi > openapi.json
 
 # 4. 编译生产 Release 二进制
-cargo build --release
+cargo build --release --locked
 ```
+
+运营报表、节点告警和智能客服的数据库集成测试需要隔离的 PostgreSQL 实例。环境要求和命令见[运维回归](docs/OPERATIONS.md#本地回归)与[智能客服验证](docs/AI_SUPPORT.md#验证)。
 
 ### 前端开发与构建
 
 ```bash
 # 用户端 (web-user)
-cd web-user && pnpm install && pnpm run gen:api && pnpm run typecheck && pnpm run build
+pnpm --dir web-user install --frozen-lockfile
+pnpm --dir web-user run gen:api
+pnpm --dir web-user run typecheck
+pnpm --dir web-user build
+pnpm --dir web-user test
+pnpm --dir web-user exec playwright install chromium
+pnpm --dir web-user run test:e2e
 
 # 管理后台 (web-admin)
-cd ../web-admin && pnpm install && pnpm run gen:api && pnpm run typecheck && pnpm run build
+pnpm --dir web-admin install --frozen-lockfile
+pnpm --dir web-admin run gen:api
+pnpm --dir web-admin run typecheck
+pnpm --dir web-admin build
+pnpm --dir web-admin test
 ```
 
 ---
 
 ## 📚 相关文档
 
-- **运营报表、告警渠道与监控口径**：[配置及升级指南](docs/OPERATIONS.md)
+- **运营报表、告警渠道与监控口径** · [配置及升级指南](docs/OPERATIONS.md)
+- **智能客服与知识库混合检索** · [模型配置、索引与费用](docs/AI_SUPPORT.md)
+- **后续开发计划** · [告警送达验证、故障时间线、独立健康监控与 RAG 调试](docs/OPS_RAG_DEVELOPMENT.md)
 - ⚡ **性能基准与 Rust 重写提升报告**：[docs/BENCHMARK.md](docs/BENCHMARK.md)
 - 📘 **架构设计规范**：[docs/REWRITE_SPEC.md](docs/REWRITE_SPEC.md)
 - 📗 **迭代、安全审计与性能优化清单**：[docs/PROGRESS.md](docs/PROGRESS.md)

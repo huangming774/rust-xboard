@@ -1,6 +1,6 @@
 # Xboard Rust + PostgreSQL + React 19 架构宪法 (`REWRITE_SPEC.md`)
 
-> **文档定位**：本文件是 `rust-xboard/` 重写工程的最高架构准则（Single Source of Truth）。所有后续模块开发、数据库迁移、API 实现与前端联调均必须严格遵守本规范及仓库根目录 [`agent.md`](../../agent.md) 的依赖版本与按需引入纪律。
+> 本文记录重写工程的架构约束和接口契约。依赖版本以 [Cargo.toml](../Cargo.toml) 和双端 `package.json` 为准。开发工作区提供 `agent.md` 时，遵循其中的依赖管理规范。当前功能和后续计划见[开发进度](PROGRESS.md)。
 
 ---
 
@@ -11,43 +11,46 @@
 ```text
 rust-xboard/
 ├── Cargo.toml                  # Workspace 根配置（集中管理 [workspace.dependencies]）
-├── migrations/                 # SQLx PostgreSQL 迁移脚本（合并原 44 个迁移文件的最终态）
+├── migrations/                 # SQLx PostgreSQL 迁移脚本（初始 Schema 与增量迁移）
 ├── rules/                      # 客户端订阅分流模板（迁移自 resources/rules/*）
-├── locales/                    # 多语言词条（迁移自 resources/lang/*.json）
+├── openapi.json                # 由 API 导出的 OpenAPI 3.0.3 契约
 ├── docs/
 │   ├── REWRITE_SPEC.md         # 架构宪法（本文档）
-│   └── PROGRESS.md             # 全量模块迁移进度看板
+│   ├── PROGRESS.md             # 迁移与功能进度
+│   ├── OPERATIONS.md           # 运营报表与自动化运维
+│   ├── AI_SUPPORT.md           # 智能客服与混合检索
+│   └── OPS_RAG_DEVELOPMENT.md  # 待开发方案
 ├── crates/
 │   ├── core/                   # [xboard-core] 领域模型、SQLx 查询、动态配置、鉴权、支付与业务服务
 │   ├── protocols/              # [xboard-protocols] 纯函数实现 11 种客户端订阅协议生成与规则合并
 │   ├── api/                    # [xboard-api] Axum HTTP 路由、中间件、WebSocket 节点同步、utoipa OpenAPI
-│   └── jobs/                   # [xboard-jobs] 分布式定时任务（tokio-cron-scheduler）与持久化异步队列（apalis）
-├── web-user/                   # React 19 + TypeScript + Vite + Tailwind + Shadcn UI（用户面板）
-└── web-admin/                  # React 19 + TypeScript + Vite + Tailwind + Shadcn UI（管理后台）
+│   └── jobs/                   # [xboard-jobs] 分布式定时任务（tokio-cron-scheduler）与PostgreSQL 持久化异步队列
+├── web-user/                   # React 19 + TypeScript + Vite + Tailwind（用户面板）
+└── web-admin/                  # React 19 + TypeScript + Vite + Tailwind（管理后台）
 ```
 
 ### 各 Crate 依赖边界（单向无环）
-- `crates/protocols`：**零数据库 / 零网络 I/O 依赖**。仅接收内存中的用户订阅上下文、节点列表与规则模板，纯函数输出订阅文本与响应头，便于独立做 100% 快照单元测试与 `rayon` 并行加速。
+- `crates/protocols`：**零数据库 / 零网络 I/O 依赖**。仅接收内存中的用户订阅上下文、节点列表与规则模板，纯函数输出订阅文本与响应头，订阅渲染可单独进行快照测试。
 - `crates/core`：承载数据库访问（`sqlx`）、缓存（`redis` / `moka`）、密码学、领域实体、统一错误 `AppError` 及全部核心 Service。**不依赖 `axum` 具体路由层**。
-- `crates/jobs`：依赖 `crates/core`，承载周期调度（流量重置、订单超时、佣金结算、统计归档）与异步消费者（邮件、Telegram、节点流量批处理）。
-- `crates/api`：依赖 `crates/core`、`crates/protocols`（可选内嵌启动 `crates/jobs` 实现单二进制部署），负责 HTTP/WS 协议适配、请求校验、响应封装与静态前端托管。
+- `crates/jobs`：依赖 `crates/core`，承载周期调度（流量重置、订单超时、佣金结算、统计归档、节点巡检、工单与摘要处理、教程索引）与异步消费者（邮件、Telegram、Webhook 等）。
+- `crates/api`：依赖 `crates/core`、`crates/protocols` 和 `crates/jobs`，负责 HTTP/WS 协议适配、请求校验、响应封装与静态前端托管。`xboard-api` 启动内置调度器与工作池。
 
 ---
 
 ## 2. 技术栈基线与分阶段引入原则
 
-遵循根目录 [`agent.md`](../../agent.md) 规定：**全部采用最新稳定版，严禁回退旧版本，严禁首版一次性堆砌全量依赖**。
+按需引入依赖，版本变更以项目锁文件和构建验证为准。
 
 | 层级 | 组件选型与版本基线 | 关键约束 |
 | :--- | :--- | :--- |
 | **运行时与 Web** | `tokio 1.54.1` + `axum 0.8.9` + `tower 0.5.3` + `tower-http 0.7.1` | 服务端节点长连接直接启用 `axum` 的 `ws` feature，替代原 PHP Workerman |
-| **OpenAPI 文档** | `utoipa 6.0.0` + `utoipa-axum 0.3.0` + `utoipa-swagger-ui 10.0.2` | 所有新增/重写的 User 与 Admin 接口必须附带 `#[utoipa::path]`，供前端自动生成强类型 TS SDK |
-| **数据库与缓存** | `sqlx 0.9.1` (PostgreSQL + `tls-rustls`) + `redis 1.8.3` | 时间统一用 `chrono 0.4.45` (`DateTime<Utc>`)，`JSONB` 映射为 `serde_json::Value` 或强类型 `sqlx::types::Json<T>` |
+| **OpenAPI 文档** | `utoipa 6.0.0` + `utoipa-axum 0.3.0` | 所有新增/重写的 User 与 Admin 接口必须附带 `#[utoipa::path]`，供前端自动生成强类型 TS SDK |
+| **数据库与缓存** | `sqlx 0.9.1` (PostgreSQL + `tls-rustls`) + 可选 `redis 1.8.3` 与 pgvector | 时间统一用 `chrono 0.4.45` (`DateTime<Utc>`)，`JSONB` 映射为 `serde_json::Value` 或强类型 `sqlx::types::Json<T>` |
 | **序列化** | `serde 1.0.229` + `serde_json 1.0.154` + `serde-saphyr 2.2.0` | **严禁使用已废弃的 `serde_yaml`**，Clash / Mihomo 配置统一由 `serde-saphyr` 处理 |
 | **安全与哈希** | `argon2 0.6.0` + `bcrypt 0.19.3` + `md-5 0.11.0` + `sha2 0.11.3` + `hmac 0.13.0` | TLS 统一走 `rustls 0.23.46`，禁止混入 `openssl-sys` |
-| **队列与调度** | `apalis 1.3.0` + `apalis-postgres 1.2.0` + `tokio-cron-scheduler 0.15.1` | 迁移过渡期不消费旧 Laravel Horizon 私有格式队列；新任务统一走 PG 持久化队列或 Redis 流 |
-| **日志与指标** | `tracing 0.1.44` + `tracing-subscriber 0.3.23` + `thiserror 2.0.21` | 全链路透传 `request_id`；压测阶段按需接入 `metrics 0.25.0` 与 Prometheus 导出 |
-| **前端双端** | `React 19` + `TypeScript (strict)` + `Vite` + `Tailwind CSS v4` + `Shadcn UI` | 基于 `openapi.json` 自动生成 API 类型与客户端，禁止手写 `any` |
+| **队列与调度** | `tokio-cron-scheduler 0.15.1` + PostgreSQL `v2_async_job` | 业务任务通过分布式锁避免重叠。工作进程按租约领取任务，失败后按 `available_at` 退避重试。旧 Laravel Horizon 私有格式队列由原有消费者处理。 |
+| **日志与指标** | `tracing 0.1.44` + `tracing-subscriber 0.3.23` + `thiserror 2.0.21` | 全链路透传 `request_id`；运维中心展示当前进程的 API 延迟和队列状态 |
+| **前端双端** | `React 19` + `TypeScript (strict)` + `Vite` + `Tailwind CSS v4` | 基于 `openapi.json` 自动生成 API 类型与客户端，禁止手写 `any` |
 
 ---
 
@@ -81,7 +84,7 @@ rust-xboard/
 - **JSONB 规范**：原表中以 TEXT/JSON 存储的结构化列（如 `v2_server.protocol_settings`、`group_ids`、`route_ids`、`tags`、`rate_time_ranges`、`custom_outbounds`、`custom_routes`、`cert_config`；`v2_payment.config`；`v2_coupon.limit_plan_ids` 等）在 PostgreSQL 中全部采用原生 `JSONB` 并为 `group_ids` 建立 GIN 索引。
 
 ### 3.4 历史密码平滑迁移规范
-兼容原 [`app/Utils/Helper.php::multiPasswordVerify`](../../app/Utils/Helper.php#L95-L104)：
+兼容原 `app/Utils/Helper.php::multiPasswordVerify`，实现见[密码校验](../crates/core/src/crypto/password.rs)。
 - 登录验证时按 `password_algo` 分支识别：`md5`、`sha256`、`md5salt`、`sha256salt` 及默认 PHP `$2y$` Bcrypt / 新版 Argon2id。
 - 当命中历史弱哈希（`md5*` / `sha256*`）且校验通过时，在同一请求内立即用 `argon2`（或 `bcrypt`）重哈希明文密码，清空 `password_algo` 与 `password_salt` 写回数据库，实现无感安全升级。
 
@@ -91,7 +94,7 @@ rust-xboard/
 
 ### 4.1 `AppError` 设计（位于 `crates/core/src/error.rs`）
 
-严禁在业务代码中随意 `.unwrap()` 或把数据库内部错误原文直接暴露给客户端。统一定义 `AppError` 并在 `crates/api` 实现 `axum::response::IntoResponse`：
+业务代码应显式处理错误，避免随意调用 `.unwrap()`。核心服务返回 `AppError`，API 层通过 `ApiError` 实现 `axum::response::IntoResponse`。数据库内部错误仅用于服务端排查。
 
 ```rust
 use thiserror::Error;
@@ -137,7 +140,7 @@ pub enum AppError {
 
 ### 4.2 标准业务 JSON 响应信封（对齐原 `ApiResponse` Trait）
 
-除第 5 节明确列出的「节点裸响应与订阅文本接口」外，所有 `/api/v1/*` 与 `/api/v2/*` 业务接口严格遵循原 [`app/Helpers/ApiResponse.php`](../../app/Helpers/ApiResponse.php) 格式：
+常规 JSON 业务接口沿用原 `app/Helpers/ApiResponse.php` 格式。节点裸响应、订阅文本和 AI 消息 SSE 流按各自的协议返回。Rust 实现见[响应封装](../crates/api/src/response.rs)。
 
 1. **常规成功 / 失败响应**：
    ```json
@@ -187,7 +190,7 @@ pub enum AppError {
 | **`status`** | `POST` | `{"cpu": 12.5, "mem": {"total": ..., "used": ...}, "swap": {...}, "disk": {...}}` | **裸对象**：`{"data": true, "code": 0, "message": "success"}`。 | 写入节点负载状态缓存。 |
 
 ### 5.3 节点 WebSocket 协议兼容
-对齐原 [`app/WebSocket/NodeWorker.php`](../../app/WebSocket/NodeWorker.php) 与 `NodeEventHandlers.php`：
+节点 WebSocket 实现见[节点通信](../crates/api/src/ws.rs)，兼容原 `NodeWorker.php` 与 `NodeEventHandlers.php`。
 - 握手鉴权超时 10 秒，服务端每 55 秒主动下发 ping，处理 `pong`、`node.status`、`report.devices`、`request.devices` 四类事件，实现跨节点实时在线设备数限制。
 
 ---
@@ -198,8 +201,10 @@ pub enum AppError {
 1. **`PaymentDriver` Trait**（位于 `crates/core/src/payments/`）：
    - 统一抽象 `config_form()`（向管理后台返回动态配置表单 Schema）、`create_payment(order, config)`（生成扫码链接/收银台 URL/Stripe Intent）、`verify_notify(headers, query, body, config)`（验签并解析回调单号与金额）。
    - 内置实现全部核心渠道：`Epay`、`AlipayF2f`、`Stripe`、`Btcpay`、`Coinbase`、`CoinPayments`、`Mgate`。
-2. **Telegram Bot 模块**：内聚为 `crates/core/src/telegram/` 标准服务与 `/api/v1/guest/telegram/webhook` 处理器，支持绑定账号、查询流量、最新订阅链接与工单/订单管理员推送。
-3. **通用 AI 助手**：内聚为 `crates/core/src/services/ai/`，首版仅支持 OpenAI 兼容 Chat Completions；供应商 Key 使用 AES-256-GCM 加密，用户会话通过 Axum SSE 流式返回。上下文按模型声明上限（最高 1M）裁剪并预留输出，PostgreSQL 负责请求幂等、用户/全站 Token 预占与结算；不引入 RAG、独立 AI 服务或账户工具。
+2. **Telegram Bot 模块**：内聚为 `crates/core/src/services/telegram.rs` 标准服务与 `/api/v1/guest/telegram/webhook` 处理器，支持绑定账号、查询流量、最新订阅链接与工单/订单管理员推送。
+3. **智能客服** · [AI 服务](../crates/core/src/services/ai/mod.rs)使用 OpenAI 兼容 Chat Completions 和 Axum SSE。供应商密钥使用 AES-256-GCM 加密。PostgreSQL 负责请求幂等、用户与全站 Token 预占及结算，模型上下文按配置裁剪并预留输出空间。工单草稿由客服审核后发送，运营摘要只向模型提供汇总数据。
+4. **知识库检索** · [检索服务](../crates/core/src/services/ai/support.rs)默认按关键词匹配公开教程。管理员开启混合检索后，后台使用 Embeddings 接口生成向量，pgvector 按余弦距离检索，服务端合并两路排名并附上实际使用的文章引用。向量服务失败或额度用尽时继续使用关键词结果。详见[智能客服说明](AI_SUPPORT.md)。
+5. **自动化运维** · [巡检任务](../crates/jobs/src/alerts.rs)在同一事务内写入节点故障状态和通知任务。管理端通过 [运维接口](../crates/api/src/routes/admin/centers.rs)读取节点、数据库和队列状态。面板依赖 PostgreSQL，整站故障需要独立监控。详见[运维说明](OPERATIONS.md)。
 
 ---
 
@@ -207,5 +212,5 @@ pub enum AppError {
 
 每一个迁移步骤交付前，必须同时满足以下条件：
 1. **零占位符**：严禁在已勾选完成的模块中留下 `todo!()`、`unimplemented!()` 或硬编码假数据。
-2. **静态检查与测试全绿**：`cargo check --workspace`、`cargo clippy --workspace -- -D warnings`、`cargo test --workspace` 全部零警告、零失败通过；前端阶段 `tsc --noEmit` 与 `vite build` 零错误通过。
+2. **静态检查与测试** · 使用 `cargo clippy --workspace --all-targets --locked -- -D warnings` 和 `cargo test --workspace --locked`。双端执行类型检查、构建和单元测试。涉及运营、运维与 AI 的修改按 [CI 工作流](../.github/workflows/ci.yml)运行对应数据库集成测试。
 3. **进度同步**：每完成一个子模块，立即在 [`docs/PROGRESS.md`](./PROGRESS.md) 中将对应条目更新为 `[x]`。

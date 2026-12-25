@@ -1,6 +1,6 @@
 # Xboard -> Rust + PostgreSQL + React 19 全量迁移清单 (`PROGRESS.md`)
 
-> **使用说明**：本清单完整盘点原 PHP 仓库的所有迁移表、路由文件、控制器、业务服务、订阅协议、核心插件、队列任务与运维命令。每完成并通过测试验收一项，将其状态从 `[ ]` 更新为 `[x]`。
+> 本清单记录原 PHP 功能的迁移进度和 Rust 版新增功能。已完成并通过验收的条目标为 `[x]`。当前基线为 `v0.4.0`，新增功能见[第十五节](#十五-v040-智能客服与自动化运维)，后续任务见[开发方案](OPS_RAG_DEVELOPMENT.md)。
 
 ## 总体阶段看板
 
@@ -55,6 +55,9 @@
 - [x] `v2_stat_user` (`StatUser.php` — 用户按倍率每日流量统计)
 - [x] `v2_stat_server` (`StatServer.php` / `ServerStat.php` — 节点每日/每月流量统计)
 - [x] `v2_traffic_reset_logs` (`TrafficResetLog.php` — 用户流量重置流水表)
+- [x] [运营数据与节点巡检](../migrations/20261223000001_business_operations.sql) · 记录节点成本、续费、故障和在线观测，归档节点每日流量。
+- [x] [智能客服](../migrations/20261224000001_ai_support.sql) · 为会话保留咨询上下文和引用，增加工单草稿、运营摘要及后台模型用量记录。
+- [x] [知识库混合检索](../migrations/20261225000001_ai_rag.sql) · 保存检索配置和文章索引进度。应用库启用 `vector` 扩展后可初始化向量片段表。
 
 ---
 
@@ -104,7 +107,7 @@
   - [x] 工单与佣金提现 (`TicketController`: `save`, `reply`, `close`, `fetch`, `withdraw`)
   - [x] 公告、知识库、公共配置与 Telegram (`NoticeController@fetch`, `KnowledgeController@fetch/getCategory`, `CommController@config/getStripePublicKey`, `TelegramController@getBotInfo`)
   - [x] 通用 AI 助手 (`ai/config`、会话创建/列表/删除、历史消息、UUID 幂等 SSE 流式问答)
-  - [x] [知识库 RAG](AI_SUPPORT.md#知识库混合检索)（关键词检索、可选 pgvector 语义检索、公开教程增量分块、来源引用和工单草稿）
+  - [x] [知识库 RAG](AI_SUPPORT.md#知识库混合检索)（关键词检索、可选 pgvector 语义检索、公开教程增量分块、来源引用和设备引导）
 
 ### 2.6 管理后台接口 (`app/Http/Routes/V2/AdminRoute.php` — `/api/v2/{secure_path}/*`)
 - [x] `config/*` (`V2\Admin\ConfigController`：系统设置读写、模板列表、Telegram Webhook 设置、测试发信)
@@ -124,9 +127,11 @@
 - [x] `knowledge/*` (`V2\Admin\KnowledgeController`：`fetch`, `getCategory`, `save`, `show`, `drop`, `sort`)
 - [x] `payment/*` (`V2\Admin\PaymentController`：`fetch`, `getPaymentMethods`, `getPaymentForm`, `save`, `drop`, `show`, `sort`)
 - [x] `system/*` (`V2\Admin\SystemController`：系统状态、队列负载指标、失败任务查看、管理员审计日志 `getAuditLog`)
+- [x] [运营与运维接口](../crates/api/src/routes/admin/centers.rs) · `GET /insights/report`、`POST /insights/cost`、`GET /system/operations`、`POST /system/retryJob`。
 - [x] `theme/*` & `plugin/*` (`ThemeController` / `PluginController`：适配为内置驱动配置与主题参数管理)
 - [x] `ai/*`（OpenAI 兼容供应商预设、自定义模型/Base URL、AES-GCM write-only Key、真实连接测试、默认配置、总开关、PostgreSQL 配额与保留期）
-  - [x] `traffic-reset/*` (`V2\Admin\TrafficResetController`：`logs`, `stats`, `user/{userId}/history`, `reset-user`)
+- [x] [智能客服管理接口](../crates/api/src/routes/admin/ai.rs) · `ai/rag` 查询索引进度，`test`、`save`、`rebuild` 用于测试模型、保存和重建。通过 `ai/ticket` 与 `ai/digests` 查看结果，分别调用对应的 `generate` 接口按需生成。
+- [x] `traffic-reset/*` (`V2\Admin\TrafficResetController`：`logs`, `stats`, `user/{userId}/history`, `reset-user`)
 
 ---
 
@@ -197,6 +202,7 @@
 - [x] `NodeUserSyncJob.php` — 用户权限/封禁变更推送到在线节点
 - [x] `SendEmailJob.php` — 异步邮件发送队列
 - [x] `SendTelegramJob.php` — 异步 Telegram 消息推送队列
+- [x] `NodeAlertJob` · 按事件和渠道分别投递异常或恢复通知，支持 Telegram、邮件与 HTTPS Webhook。
 
 ### 6.2 周期定时任务（对应 `app/Console/Kernel.php`，需分布式防重叠锁）
 - [x] `check:order` (`CheckOrder.php`) — 每分钟检查超时未支付订单自动关闭、待开通订单补偿
@@ -208,6 +214,10 @@
 - [x] `xboard:statistics` (`XboardStatistics.php`) — 每日 `00:10` 生成前一日运营与流量汇总报表
 - [x] `send:remindMail` (`SendRemindMail.php`) — 每日 `11:30` 发送套餐即将到期与流量阈值预警邮件
 - [x] `reset:log` (`ResetLog.php`) — 每日定时清理超期邮件日志、统计流水与负载历史
+- [x] `check:server` · 每 5 分钟巡检节点，记录在线状态、故障和恢复事件，按渠道入队。
+- [x] `ai_support` · 每分钟第 20 秒检查工单与日报、周报。按管理员配置调用模型生成草稿或解读。
+- [x] `ai_rag` · 每分钟第 40 秒检查待索引教程，每轮最多处理 4 篇。
+- [x] [调度心跳](../crates/jobs/src/lib.rs) · 每分钟更新一次，独立于以上 12 项业务任务。
 
 ### 6.3 CLI 运维子命令（合并至 `xboard-cli` 二进制子命令）
 - [x] `install`（对应 `XboardInstall.php`：初始化管理员账号、生成随机 `server_token` 与 `secure_path`、执行 SQLx 迁移）
@@ -221,9 +231,9 @@
 
 ## 七、 前端工程与容器化交付
 
-- [x] **`web-user/`（React 19 用户端）**：基于 `openapi.json` 强类型 SDK，覆盖登录注册、仪表盘一键导入订阅与二维码、套餐购买收银台、订单、节点状态、邀请返佣、礼品卡、工单、文档中心、个人设置及中英俄繁国际化
+- [x] **`web-user/`（React 19 用户端）**：基于 `openapi.json` 强类型 SDK，覆盖登录注册、仪表盘一键导入订阅与二维码、套餐购买收银台、订单、节点状态、邀请返佣、礼品卡、工单、文档中心、个人设置及 8 种语言（含阿拉伯语 RTL 布局）
 - [x] **`web-admin/`（React 19 管理端）**：基于 `openapi.json` 强类型 SDK，覆盖统计大盘图表、系统配置、邮件模板、11 种协议动态节点表单、机器管理、节点组与路由、套餐、订单、用户管理、优惠券、礼品卡、支付配置、工单工作台、流量重置日志与审计日志
-- [x] **容器化与发布**：`crates/api` 静态嵌入/托管双端产物 + 多阶段 `Dockerfile` + `docker-compose.yml`（Rust 单二进制 + PostgreSQL + Redis）
+- [x] **容器化与发布**：`crates/api` 静态嵌入/托管双端产物 + 多阶段 `Dockerfile` + `docker-compose.yml`（Rust 单二进制 + PostgreSQL，Redis 可选）
 
 ---
 
@@ -344,3 +354,24 @@
 - [x] **恢复补偿分批有界并发**：积压按 256 条/批、4 路并发、每批独立 3s 超时重放，不再因整批过大反复超时；失败批次保留在内存与 PostgreSQL 中等待下一轮补偿
 - [x] **批量封禁并发失效 ([admin/mod.rs](../crates/core/src/services/admin/mod.rs))**：`ban_users` 改为 16 路并发触发鉴权本地缓存失效与 Pub/Sub 发布，不再逐用户串行等待
 - [x] **后台 Redis Cluster 开关**：新增 `redis_cluster_enable` 设置与 `POST /system/redisCache {enabled, cluster}`；`RuntimeRedisCache` 同时持有 `REDIS_URL` 与 `REDIS_NODES` 两套配置，缓存启用中切换会先测试连接、失败自动回退原模式，10s reconciler 让多副本同步生效；仅配置 `REDIS_NODES` 的存量部署默认仍为 Cluster；管理端设置页新增开关与当前模式徽标，并重新导出 `openapi.json` 与双端 SDK
+
+---
+
+## 十五 v0.4.0 智能客服与自动化运维
+
+### 已交付
+
+- [x] [知识库与智能客服](AI_SUPPORT.md) · 用户端支持查教程、设备引导、套餐推荐和通用聊天。公开教程默认按关键词检索，启用混合检索后结合向量排名。向量请求失败或额度不足时继续使用关键词结果。
+- [x] [工单回复台](../web-admin/src/components/TicketAssistant.tsx) · 工作人员可查看本地分类和回复建议，按需生成 AI 草稿并编辑后发送。客户有新消息时旧草稿失效。
+- [x] [运营数据中心](../web-admin/src/pages/InsightsPage.tsx) · 查看收入、转化和节点成本，保存日报与周报，按需开启 AI 解读。
+- [x] [自动化运维中心](OPERATIONS.md#监控与告警) · 交互式 3D 服务拓扑、节点负载和双向带宽、PostgreSQL 连接池及 Redis 探测。页面每 30 秒更新，展示新故障和恢复提醒。后台巡检按配置独立投递通知。
+- [x] [持续集成](../.github/workflows/ci.yml) · 覆盖 PostgreSQL 与 pgvector 集成测试、双端类型检查与单元测试、用户端浏览器回归。
+
+### 待开发
+
+[开发方案](OPS_RAG_DEVELOPMENT.md)列出了新增接口、迁移、交互与验收条件。以下任务尚未交付。
+
+- [ ] [告警送达验证](OPS_RAG_DEVELOPMENT.md#1-告警送达验证) · 测试通知、按渠道记录投递结果和单独重试。
+- [ ] [故障时间线](OPS_RAG_DEVELOPMENT.md#2-故障时间线) · 按故障时间查询历史负载和带宽，标出异常与恢复。
+- [ ] [独立健康监控](OPS_RAG_DEVELOPMENT.md#3-独立健康监控) · 在面板之外探测 API 与 PostgreSQL 并发送通知。
+- [ ] [RAG 检索调试](OPS_RAG_DEVELOPMENT.md#4-rag-检索调试) · 查看教程片段、两路排名、融合分数和回退原因。

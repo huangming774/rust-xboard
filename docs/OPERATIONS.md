@@ -4,16 +4,23 @@
 
 ## 升级与配置
 
-1. 备份数据库，与两个前端一起部署新版 API。默认由 API 启动时应用 [数据库迁移](../migrations/20261223000001_business_operations.sql)。关闭 `RUN_MIGRATIONS` 的环境需先用迁移角色执行 SQLx 迁移。原有运行角色需保留对新表与序列的常规读写权限。
-2. 在系统设置中确认站点名称和货币符号。币种符号只控制展示，不对旧账做汇率换算。
-3. 按需配置以下告警渠道。环境变量改动后重建应用容器或重启进程。多副本请统一配置，任一副本都可能领取投递任务。
-4. 等待下一轮 5 分钟巡检。先检查节点的最新心跳和样本数，再查看故障记录与失败任务。告警渠道显示配置状态，实际投递还依赖收件人绑定、网络和服务商。
+1. 备份数据库与部署配置，保留原有 `JWT_SECRET` 和 `AI_CONFIG_ENCRYPTION_KEY`。同时更新 API 和双端前端。启动时默认运行 SQLx 迁移，关闭 `RUN_MIGRATIONS` 时由迁移角色提前执行。运行角色需具备新表和序列的常规读写权限。
+2. 从旧版升级到 `v0.4.0` 时，核对[运营与运维](../migrations/20261223000001_business_operations.sql)、[智能客服](../migrations/20261224000001_ai_support.sql)和[混合检索](../migrations/20261225000001_ai_rag.sql)迁移。已有 PostgreSQL 数据卷请沿用原主版本和挂载路径。向量检索的扩展准备见[旧数据库](AI_SUPPORT.md#旧数据库)。
+3. 在系统设置中确认站点名称和货币符号。币种符号只控制展示，不对旧账做汇率换算。
+4. 按需配置以下告警渠道。修改环境变量后，Docker Compose 部署需重新创建应用容器，直接运行的服务需重启进程。多副本请统一配置，任一副本都可能领取投递任务。
+5. 等待下一轮 5 分钟巡检。先检查节点的最新心跳和样本数，再查看故障记录与失败任务。告警渠道显示配置状态，实际投递还依赖收件人绑定、网络和服务商。
 
 | 渠道 | 配置要求 |
 | --- | --- |
 | Telegram | 后台配置 `telegram_bot_token`，管理员账号已绑定 Telegram。默认只发送给管理员。 |
 | 邮件 | 配好系统 SMTP，在应用环境设置一个 `OPS_ALERT_EMAIL` 收件地址。可使用 `nodeAlert` 邮件模板的 `content` 变量。 |
 | Webhook | 设置 `OPS_ALERT_WEBHOOK_URL` 为公网 HTTPS 地址。发送 JSON POST，8 秒超时，不跟随重定向，接收端应返回 2xx。 |
+
+使用仓库的 `docker-compose.yml` 时，邮件及 Webhook 地址写入 `.env` 后，在部署目录执行以下命令重新创建应用容器。多副本部署逐一更新应用实例。
+
+```sh
+docker compose up -d --no-deps --force-recreate xboard-rust
+```
 
 Webhook 接收端可按 `incident_id` 和 `recovered` 组合去重。以下为示例载荷。
 
@@ -52,6 +59,18 @@ Webhook 接收端可按 `incident_id` 和 `recovered` 组合去重。以下为�
 - 队列面板展示待处理、执行中、失败数和最长逾期等候时间。失败任务每页 20 条，修复原因后可单项确认重试。仅允许指定任务类型，损坏的载荷不可重试。通知投递可能因超时重试，接收端应去重。
 - 页面、调度与投递队列都依赖面板服务和 PostgreSQL。整站或数据库不可用时，请依靠部署环境的独立健康检查。
 
+### 常见问题
+
+| 现象 | 检查步骤 |
+| --- | --- |
+| 节点在线，CPU 或带宽显示「—」 | 在线状态可以来自心跳或 WebSocket。检查最近 10 分钟的负载上报。带宽还需要机器速率或相邻两次有效的流量计数。 |
+| 故障仍显示「待确认恢复」 | 查看原故障原因。资源告警需对应指标低于 85%，且样本仍有效。等待下一轮巡检确认。 |
+| 通知渠道显示「已配置」，接收方没有收到消息 | 先确认「故障记录」出现了新事件，再查「失败任务」中的 `NodeAlertJob`。检查管理员绑定、SMTP 收件地址或 Webhook 响应。修复后可重试失败任务。连续相同故障只入队一次。 |
+| PostgreSQL 显示「连接异常」 | 服务端通过应用连接池执行 `SELECT 1`，超时为 2 秒。检查数据库连接和连接池占用。此时节点及任务详情可能暂时无法读取。 |
+| Redis 显示「未启用」或「连接异常」 | 「未启用」表示缓存关闭。已启用时探测采用 PING，超时为 2 秒。连接中断时检查系统设置中的缓存模式和地址，查看是否已回退至 PostgreSQL。 |
+
+`GET /api/v1/health` 只检查 API 响应。测试通知、逐渠道投递记录、故障时间线和独立监控属于[后续开发计划](OPS_RAG_DEVELOPMENT.md)。
+
 ## 注册与购买验证
 
 在系统设置中选择 [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/)、[Google reCAPTCHA v2](https://developers.google.com/recaptcha/docs/display) 或 [v3](https://developers.google.com/recaptcha/docs/v3)，填写该站点对应的公开密钥与服务端密钥。v3 分数阈值范围为 0 到 1。注册、发送注册或找回密码邮件时按配置申请验证令牌。服务端密钥只供后台使用。
@@ -67,6 +86,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo test --locked -p xboard-jobs --test operations_pg -- --ignored
 pnpm --dir web-admin build
+pnpm --dir web-admin test
 pnpm --dir web-user build
 pnpm --dir web-user test
 pnpm --dir web-user exec playwright install chromium

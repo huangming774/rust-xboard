@@ -2,9 +2,11 @@
 
 ## 开启与升级
 
-部署前备份数据库，并同时更新服务端、用户端和管理端。默认启动时运行 [AI 客服迁移](../migrations/20261224000001_ai_support.sql)和[知识库迁移](../migrations/20261225000001_ai_rag.sql)。已关闭 `RUN_MIGRATIONS` 的部署需先由迁移角色运行 SQLx 迁移。
+部署前备份数据库和配置，保留原有 `AI_CONFIG_ENCRYPTION_KEY`，并同时更新服务端、用户端和管理端。默认启动时运行 [AI 客服迁移](../migrations/20261224000001_ai_support.sql)和[知识库迁移](../migrations/20261225000001_ai_rag.sql)。已关闭 `RUN_MIGRATIONS` 的部署需先由迁移角色运行 SQLx 迁移。
 
-在后台的 **AI 助手配置** 中设置并测试默认供应商，开启全局 AI 开关。已有模型配置可继续使用。模型需要兼容 OpenAI Chat Completions 流式接口。混合检索、自动工单草稿和自动运营摘要分别控制，默认全部关闭。
+1. 首次配置供应商前，在部署环境设置独立的 `AI_CONFIG_ENCRYPTION_KEY`。手动部署可用 `openssl rand -hex 32` 生成，一键安装已自动生成。所有副本使用同一密钥。更换密钥后需要重新填写已保存的供应商 Key。
+2. 在管理后台 **AI 助手配置** 中设置并测试默认供应商，开启「启用 AI 助手」。已有模型配置可继续使用。聊天模型需兼容 OpenAI Chat Completions 流式接口。
+3. 按需开启「启用混合检索」「自动生成工单草稿」和「自动解读运营摘要」。三个开关默认关闭。关闭自动解读时，系统仍保存本地日报和周报。
 
 | 功能 | 使用入口 | 自动化与数据范围 |
 | --- | --- | --- |
@@ -19,19 +21,35 @@
 默认只按关键词检索。开启混合检索后，用户的「查教程」「使用引导」、需要检索教程的自动模式和工单 AI 草稿都会结合向量检索。通用聊天和套餐推荐跳过向量模型。
 
 1. 在管理后台 **公告与知识库** 发布教程。新装的默认 PostgreSQL 镜像已包含 [pgvector](https://github.com/pgvector/pgvector)，初始化脚本会在应用库启用扩展。旧库缺少扩展时可以继续按关键词检索。
-2. 在 **AI 助手 → 供应商配置** 保存支持 [OpenAI 兼容 Embeddings 接口](https://developers.openai.com/api/reference/resources/embeddings/methods/create)的地址和密钥。可选择现有供应商，也可单独添加已启用的非默认供应商。地址填 API 根路径，服务端自动追加 `/embeddings`。
+2. 在 **AI 助手配置 → 供应商配置** 保存支持 [OpenAI 兼容 Embeddings 接口](https://developers.openai.com/api/reference/resources/embeddings/methods/create)的地址和密钥。可选择现有供应商，也可单独添加已启用的非默认供应商。地址填 API 根路径，服务端自动追加 `/embeddings`。
 3. 在 **知识库混合检索** 选择该供应商，填写其实际支持的向量模型 ID。点击 **测试向量模型** 确认返回维度。测试和启用时的保存校验只发送固定测试短句，可能产生供应商费用。模型须支持字符串数组和带 `index` 的浮点向量响应，支持 1～4096 维。支持 HNSW 的数据库为 384、512、768、1024、1536 维准备了对应的索引，其他维度执行精确余弦检索。
-4. 调整最低余弦相似度（默认 0.5）和独立的向量每日额度（默认 200,000 Token），开启混合检索，点击 **保存检索设置**。管理页展示已处理文章数、片段数、失败原因和用量。全局 AI 开关需同时开启，定时任务需正常运行。
+4. 调整最低余弦相似度（默认 0.5）和独立的向量每日额度（默认 200,000 Token），打开「启用混合检索」，点击 **保存检索设置**。管理页展示已处理文章数、片段数、失败原因和用量。全局 AI 开关需同时开启，定时任务需正常运行。
 5. 待教程处理完成后，使用不含文章原词的同义问法提问，核对参考教程。无关教程过多可提高相似度阈值，漏掉同义问法时可降低。只改阈值或额度会保留已有索引。
 
 ### 旧数据库
 
-若应用迁移前未启用扩展，请先为对应 PostgreSQL 主版本安装 pgvector，在**同一个应用数据库**中由数据库管理员执行第一条语句。如果知识库迁移已经执行过，再由原迁移角色执行第二条。无需给运行时账号授予建表或安装扩展权限。
+旧库可先执行应用迁移，继续使用关键词检索。启用向量检索时，先为对应 PostgreSQL 主版本安装 pgvector。以下操作均在**面板实际连接的应用数据库**中执行。
+
+1. 数据库管理员执行 `CREATE EXTENSION IF NOT EXISTS vector;`。
+2. 如果知识库迁移尚未运行，执行正常的 SQLx 迁移，迁移会自动建立片段表。若迁移已完成，使用原迁移角色执行 `SELECT xboard_install_rag();`。运行时账号只需常规读写权限。
+3. 用以下查询确认扩展和片段表均已就绪，再刷新后台的「教程索引」。
 
 ```sql
-CREATE EXTENSION IF NOT EXISTS vector;
-SELECT xboard_install_rag();
+SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector') AS vector_enabled,
+       to_regclass('v2_ai_rag_chunk') IS NOT NULL AS chunk_table_ready;
 ```
+
+### 检索排查
+
+| 现象 | 检查步骤 |
+| --- | --- |
+| 「数据库尚未准备好」 | 检查上述两个查询结果是否均为 `true`，确认迁移与应用连接的是同一个库。 |
+| 「测试向量模型」成功，但没有索引进度 | 检查全局 AI 开关、混合检索开关和已发布教程数。点击「刷新」查看待处理篇数和最近错误。后台每分钟检查一次。 |
+| 已处理文章数增加，片段数仍为 0 | 检查教程是否包含可公开检索的正文。仅有会员内容的教程会标为已处理，片段数为 0。 |
+| 今日向量额度已用完 | 关键词检索仍可用。可在管理端调整额度，或等待 UTC 零点重置。 |
+| 参考教程与问题不匹配 | 先核对教程标题、语言、设备和公开正文。再调整相似度阈值并复测。修改阈值无需重建索引。 |
+
+「测试向量模型」使用固定短句检查连接、维度和延迟。输入实际问题并查看两路排名的功能见[检索调试开发计划](OPS_RAG_DEVELOPMENT.md#4-rag-检索调试)。
 
 ### 更新、费用与数据范围
 
@@ -73,7 +91,9 @@ cargo test --workspace --locked
 cargo test --locked -p xboard-core --test support_pg -- --ignored
 TEST_DATABASE_URL="$DATABASE_URL" cargo test --locked -p xboard-core --test ai_assistant
 pnpm --dir web-admin build
+pnpm --dir web-admin test
 pnpm --dir web-user build
 pnpm --dir web-user test
+pnpm --dir web-user exec playwright install chromium
 pnpm --dir web-user run test:e2e
 ```
