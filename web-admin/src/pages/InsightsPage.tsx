@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { SegmentedControl } from '@/components/ui/controls';
 import { Input, Select } from '@/components/ui/input';
 import { AdminChartSkeleton, AdminKpiGridSkeleton } from '@/components/ui/skeleton';
+import { OpsDigests } from '@/components/OpsDigests';
 import { Metric, Panel, ReadError, Table, ratio } from '@/components/Centre';
 import { useConfirm } from '@/components/ui/useConfirm';
 import { centsToYuanString, formatBytes, formatCents, parseYuanToCents } from '@/lib/format';
@@ -152,6 +153,7 @@ export function InsightsPage() {
             <p className="text-xs leading-5 text-secondary">按支付时间计入已完成及已折抵订单的实收，排除余额抵扣、零元单与渠道手续费。周一为每周起点，首尾周期只统计所选日期内的收入。</p>
           </Panel>
 
+          <OpsDigests />
           <Panel title="用户转化与留存">
             <div className="grid grid-cols-2 gap-5 lg:grid-cols-5">
               <Metric label="注册付费转化率" value={ratio(s.converted,s.registrations)} hint={s.converted + ' 人付费 / ' + s.registrations + ' 人注册'} />

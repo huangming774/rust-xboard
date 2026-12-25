@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT"
     },
-    "version": "0.1.0"
+    "version": "0.4.0"
   },
   "paths": {
     "/api/v1/client/app/getConfig": {
@@ -2097,6 +2097,94 @@
         }
       }
     },
+    "/api/v2/{secure_path}/ai/digests": {
+      "get": {
+        "tags": [
+          "AdminAi"
+        ],
+        "operationId": "digest_archive",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cadence",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DigestCadence"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recent daily or weekly operations summaries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_DigestArchive"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/ai/digests/generate": {
+      "post": {
+        "tags": [
+          "AdminAi"
+        ],
+        "operationId": "generate_digest",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DigestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Generate latest closed period and optional AI analysis",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_DigestArchive"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v2/{secure_path}/ai/provider/clearKey": {
       "post": {
         "tags": [
@@ -2317,6 +2405,166 @@
         ]
       }
     },
+    "/api/v2/{secure_path}/ai/rag": {
+      "get": {
+        "tags": [
+          "AdminAi"
+        ],
+        "operationId": "rag_status",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Retrieval settings and indexing progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_RagStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/ai/rag/rebuild": {
+      "post": {
+        "tags": [
+          "AdminAi"
+        ],
+        "operationId": "rag_rebuild",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Schedule all published tutorials for reindexing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_RagStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/ai/rag/save": {
+      "post": {
+        "tags": [
+          "AdminAi"
+        ],
+        "operationId": "rag_save",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RagSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Validate and save retrieval settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_RagStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/ai/rag/test": {
+      "post": {
+        "tags": [
+          "AdminAi"
+        ],
+        "operationId": "rag_test",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RagSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Probe the selected embedding model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_RagProbe"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v2/{secure_path}/ai/settings/fetch": {
       "get": {
         "tags": [
@@ -2387,6 +2635,95 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiEnvelope_AiSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/ai/ticket": {
+      "get": {
+        "tags": [
+          "AdminAi"
+        ],
+        "operationId": "ticket_assistance",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private ticket triage and editable reply",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_TicketAssistance"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/ai/ticket/generate": {
+      "post": {
+        "tags": [
+          "AdminAi"
+        ],
+        "operationId": "generate_ticket",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Generate a private draft for this customer turn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_TicketAssistance"
                 }
               }
             }
@@ -10640,6 +10977,14 @@
           "status": {
             "type": "string"
           },
+          "support": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupportLinks"
+              }
+            ]
+          },
           "usage_estimated": {
             "type": "boolean"
           }
@@ -10902,6 +11247,14 @@
           "session_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "support": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupportRequest"
+              }
+            ]
           }
         }
       },
@@ -10974,6 +11327,12 @@
           "retention_days"
         ],
         "properties": {
+          "auto_digest_analysis": {
+            "type": "boolean"
+          },
+          "auto_ticket_drafts": {
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -11063,6 +11422,14 @@
               "message_id": {
                 "type": "integer",
                 "format": "int64"
+              },
+              "support": {
+                "nullable": true,
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SupportLinks"
+                  }
+                ]
               },
               "type": {
                 "type": "string",
@@ -11656,6 +12023,12 @@
               "retention_days"
             ],
             "properties": {
+              "auto_digest_analysis": {
+                "type": "boolean"
+              },
+              "auto_ticket_drafts": {
+                "type": "boolean"
+              },
               "enabled": {
                 "type": "boolean"
               },
@@ -12063,6 +12436,45 @@
               "value": {
                 "type": "integer",
                 "format": "int64"
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiEnvelope_DigestArchive": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "items",
+              "ai_enabled",
+              "automatic"
+            ],
+            "properties": {
+              "ai_enabled": {
+                "type": "boolean"
+              },
+              "automatic": {
+                "type": "boolean"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OpsDigest"
+                }
               }
             }
           },
@@ -14030,6 +14442,107 @@
           }
         }
       },
+      "ApiEnvelope_RagProbe": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "dimensions",
+              "latency_ms"
+            ],
+            "properties": {
+              "dimensions": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "latency_ms": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiEnvelope_RagStatus": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "config",
+              "available",
+              "dimensions",
+              "published",
+              "indexed",
+              "chunks",
+              "failed",
+              "used_tokens"
+            ],
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "chunks": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "config": {
+                "$ref": "#/components/schemas/RagSettings"
+              },
+              "dimensions": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "failed": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "indexed": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "last_error": {
+                "type": "string",
+                "nullable": true
+              },
+              "published": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "used_tokens": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "ApiEnvelope_RedisCacheStatusDto": {
         "type": "object",
         "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
@@ -14526,6 +15039,46 @@
                 "type": "string"
               },
               "themes": {}
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiEnvelope_TicketAssistance": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "ai_enabled",
+              "automatic"
+            ],
+            "properties": {
+              "ai_enabled": {
+                "type": "boolean"
+              },
+              "automatic": {
+                "type": "boolean"
+              },
+              "item": {
+                "nullable": true,
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/TicketDraft"
+                  }
+                ]
+              }
             }
           },
           "error": {},
@@ -15616,6 +16169,14 @@
                 },
                 "status": {
                   "type": "string"
+                },
+                "support": {
+                  "nullable": true,
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SupportLinks"
+                    }
+                  ]
                 },
                 "usage_estimated": {
                   "type": "boolean"
@@ -16928,6 +17489,22 @@
           }
         }
       },
+      "ArticleSource": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "AuditLogAdminBrief": {
         "type": "object",
         "required": [
@@ -17460,6 +18037,46 @@
           "show": {
             "type": "boolean",
             "nullable": true
+          }
+        }
+      },
+      "DigestArchive": {
+        "type": "object",
+        "required": [
+          "items",
+          "ai_enabled",
+          "automatic"
+        ],
+        "properties": {
+          "ai_enabled": {
+            "type": "boolean"
+          },
+          "automatic": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpsDigest"
+            }
+          }
+        }
+      },
+      "DigestCadence": {
+        "type": "string",
+        "enum": [
+          "day",
+          "week"
+        ]
+      },
+      "DigestRequest": {
+        "type": "object",
+        "required": [
+          "cadence"
+        ],
+        "properties": {
+          "cadence": {
+            "$ref": "#/components/schemas/DigestCadence"
           }
         }
       },
@@ -19439,6 +20056,40 @@
           }
         }
       },
+      "OpsDigest": {
+        "type": "object",
+        "required": [
+          "cadence",
+          "start_on",
+          "end_on",
+          "facts",
+          "updated_at"
+        ],
+        "properties": {
+          "analysis": {
+            "type": "string",
+            "nullable": true
+          },
+          "cadence": {
+            "type": "string"
+          },
+          "end_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "facts": {
+            "type": "string"
+          },
+          "start_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "OrderCancelRequest": {
         "type": "object",
         "description": "Request body for `POST /api/v1/user/order/cancel`.",
@@ -19903,6 +20554,45 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "PlanMatch": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "period",
+          "price_cents",
+          "symbol",
+          "traffic_gb"
+        ],
+        "properties": {
+          "device_limit": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "period": {
+            "type": "string"
+          },
+          "price_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "traffic_gb": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
@@ -20376,6 +21066,103 @@
           "redirect": {
             "type": "string",
             "nullable": true
+          }
+        }
+      },
+      "RagProbe": {
+        "type": "object",
+        "required": [
+          "dimensions",
+          "latency_ms"
+        ],
+        "properties": {
+          "dimensions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "latency_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "RagSettings": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "model",
+          "min_similarity",
+          "daily_token_quota"
+        ],
+        "properties": {
+          "daily_token_quota": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "min_similarity": {
+            "type": "number",
+            "format": "float"
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider_id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          }
+        }
+      },
+      "RagStatus": {
+        "type": "object",
+        "required": [
+          "config",
+          "available",
+          "dimensions",
+          "published",
+          "indexed",
+          "chunks",
+          "failed",
+          "used_tokens"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "chunks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "config": {
+            "$ref": "#/components/schemas/RagSettings"
+          },
+          "dimensions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "indexed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "last_error": {
+            "type": "string",
+            "nullable": true
+          },
+          "published": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "used_tokens": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -21477,6 +22264,87 @@
           }
         }
       },
+      "SupportLinks": {
+        "type": "object",
+        "required": [
+          "articles",
+          "plans",
+          "mode"
+        ],
+        "properties": {
+          "articles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArticleSource"
+            }
+          },
+          "device": {
+            "type": "string",
+            "nullable": true
+          },
+          "mode": {
+            "$ref": "#/components/schemas/SupportMode"
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanMatch"
+            }
+          }
+        }
+      },
+      "SupportMode": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "knowledge",
+          "plan",
+          "guide",
+          "chat"
+        ]
+      },
+      "SupportRequest": {
+        "type": "object",
+        "properties": {
+          "budget_cents": {
+            "type": "integer",
+            "format": "int64",
+            "default": null,
+            "nullable": true
+          },
+          "device": {
+            "type": "string",
+            "default": null,
+            "nullable": true
+          },
+          "devices": {
+            "type": "integer",
+            "format": "int32",
+            "default": null,
+            "nullable": true
+          },
+          "language": {
+            "type": "string",
+            "default": null,
+            "nullable": true
+          },
+          "mode": {
+            "$ref": "#/components/schemas/SupportMode",
+            "default": "auto"
+          },
+          "period": {
+            "type": "string",
+            "default": null,
+            "nullable": true
+          },
+          "traffic_gb": {
+            "type": "integer",
+            "format": "int64",
+            "default": null,
+            "nullable": true
+          }
+        }
+      },
       "SystemStatusDto": {
         "type": "object",
         "required": [
@@ -21545,6 +22413,29 @@
           }
         }
       },
+      "TicketAssistance": {
+        "type": "object",
+        "required": [
+          "ai_enabled",
+          "automatic"
+        ],
+        "properties": {
+          "ai_enabled": {
+            "type": "boolean"
+          },
+          "automatic": {
+            "type": "boolean"
+          },
+          "item": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketDraft"
+              }
+            ]
+          }
+        }
+      },
       "TicketCloseRequest": {
         "type": "object",
         "required": [
@@ -21552,6 +22443,61 @@
         ],
         "properties": {
           "id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TicketDraft": {
+        "type": "object",
+        "required": [
+          "ticket_id",
+          "message_id",
+          "category",
+          "summary",
+          "draft",
+          "by_model",
+          "updated_at"
+        ],
+        "properties": {
+          "by_model": {
+            "type": "boolean"
+          },
+          "category": {
+            "type": "string"
+          },
+          "draft": {
+            "type": "string"
+          },
+          "message_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "ticket_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TicketDraftRequest": {
+        "type": "object",
+        "required": [
+          "ticket_id",
+          "message_id"
+        ],
+        "properties": {
+          "message_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ticket_id": {
             "type": "integer",
             "format": "int64"
           }

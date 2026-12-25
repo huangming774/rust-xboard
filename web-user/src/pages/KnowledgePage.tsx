@@ -1,4 +1,5 @@
 import { QueryFailure } from '@/components/QueryFailure';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
@@ -28,7 +29,17 @@ export function KnowledgePage() {
   const { locale, t } = useI18n();
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [keyword, setKeyword] = useState('');
-  const [activeId, setActiveId] = useState<number | null>(null);
+  const navigate = useNavigate();
+  const { article } = useSearch({ from: '/app/knowledge' });
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const activeId = article ?? selectedId;
+  const clearArticle = () => {
+    if (article) void navigate({ to: '/knowledge', search: {}, replace: true });
+  };
+  const changeCategory = (category: string) => {
+    clearArticle();
+    setSelectedCategory(category);
+  };
 
   const categoriesQuery = useQuery({
     queryKey: ['user', 'knowledge-categories'],
@@ -68,14 +79,15 @@ export function KnowledgePage() {
   }, [listQuery.data, selectedCategory]);
 
   useEffect(() => {
+    if (article) return;
     if (flatArticles.length === 0) {
-      setActiveId(null);
+      setSelectedId(null);
       return;
     }
     if (activeId === null || !flatArticles.some((doc) => doc.id === activeId)) {
-      setActiveId(flatArticles[0]?.id ?? null);
+      setSelectedId(flatArticles[0]?.id ?? null);
     }
-  }, [activeId, flatArticles]);
+  }, [article, activeId, flatArticles]);
 
   const articleQuery = useQuery({
     queryKey: ['user', 'knowledge-article', activeId],
@@ -134,7 +146,7 @@ export function KnowledgePage() {
             name="keyword"
             enterKeyHint="search"
             value={keyword}
-            onValueChange={setKeyword}
+            onValueChange={(text) => { clearArticle(); setKeyword(text); }}
             placeholder={t('common.search')}
             aria-label={t('common.search')}
           />
@@ -148,7 +160,7 @@ export function KnowledgePage() {
               aria-label={t('docs.title')}
               items={categoryOptions}
               value={selectedCategory}
-              onValueChange={setSelectedCategory}
+              onValueChange={changeCategory}
             />
           </div>
         ) : (
@@ -157,20 +169,20 @@ export function KnowledgePage() {
             className="w-full sm:w-72"
             items={categoryOptions}
             value={selectedCategory}
-            onValueChange={(next) => setSelectedCategory(next ?? 'ALL')}
+            onValueChange={(next) => changeCategory(next ?? 'ALL')}
           />
         ))}
 
-      {listQuery.isError && !listQuery.data ? <QueryFailure query={listQuery} /> : listQuery.isLoading ? (
+      {!article && listQuery.isError && !listQuery.data ? <QueryFailure query={listQuery} /> : !article && listQuery.isLoading ? (
         <TableRowsSkeleton rows={5} cols={3} />
-      ) : flatArticles.length === 0 ? (
+      ) : !article && flatArticles.length === 0 ? (
         <Card className="rounded-2xl p-10 text-center text-sm text-secondary">
           {t('common.empty')}
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Article Sidebar */}
-          <aside className="lg:col-span-4 h-fit">
+          <aside className={cn("lg:col-span-4 h-fit", article && "order-2 lg:order-none")}>
             <Card className="rounded-2xl p-2.5 space-y-1">
               {flatArticles.map((doc) => {
                 const selected = doc.id === activeId;
@@ -178,7 +190,7 @@ export function KnowledgePage() {
                   <button
                     key={doc.id}
                     type="button"
-                    onClick={() => setActiveId(doc.id)}
+                    onClick={() => void navigate({ to: '/knowledge', search: { article: doc.id } })}
                     className={cn(
                       'flex w-full flex-col gap-1 rounded-xl px-3.5 py-3 text-start transition-[background-color,color] duration-150 cursor-pointer',
                       selected

@@ -616,27 +616,27 @@ async fn pg_ai_chat_end_to_end_with_mock_openai() {
     let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
         return;
     };
-    let schema = "test_ai_assistant_e2e";
+    let schema = format!("test_ai_assistant_{}", uuid::Uuid::new_v4().simple());
     let admin = PgPoolOptions::new()
         .max_connections(1)
         .connect(&url)
         .await
         .unwrap();
     sqlx::raw_sql(AssertSqlSafe(format!(
-        "DROP SCHEMA IF EXISTS {schema} CASCADE; CREATE SCHEMA {schema};"
+        "CREATE SCHEMA {schema};"
     )))
     .execute(&admin)
     .await
     .unwrap();
     admin.close().await;
-    let schema_owned = schema.to_string();
+    let schema_owned = schema.clone();
     let pool = PgPoolOptions::new()
         .max_connections(4)
         .after_connect(move |conn, _| {
             let schema = schema_owned.clone();
             Box::pin(async move {
                 sqlx::raw_sql(AssertSqlSafe(format!(
-                    "SET search_path TO {schema}, public;"
+                    "SET search_path TO {schema};"
                 )))
                 .execute(conn)
                 .await?;
@@ -654,6 +654,14 @@ async fn pg_ai_chat_end_to_end_with_mock_openai() {
     .unwrap();
     sqlx::raw_sql(AI_MIGRATION).execute(&pool).await.unwrap();
     sqlx::raw_sql(AI_HARDENING_MIGRATION)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!("../../../migrations/20261224000001_ai_support.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!("../../../migrations/20261225000001_ai_rag.sql"))
         .execute(&pool)
         .await
         .unwrap();
@@ -763,6 +771,7 @@ async fn pg_ai_chat_end_to_end_with_mock_openai() {
         user_daily_request_quota: 50,
         user_rate_per_minute: 6,
         retention_days: 30,
+        ..AiSettings::default()
     };
     service.save_settings(&ai_settings).await.unwrap();
     let session = service
@@ -774,6 +783,7 @@ async fn pg_ai_chat_end_to_end_with_mock_openai() {
         .unwrap();
     let request = AiSendRequest {
         session_id: session.id,
+        support: None,
         content: "Hello".into(),
         client_request_id: uuid::Uuid::new_v4(),
         reasoning_effort: Some(AiReasoningEffort::High),
@@ -842,8 +852,8 @@ async fn pg_ai_chat_end_to_end_with_mock_openai() {
         .unwrap();
     let stale_user_msg_id: i64 = sqlx::query_scalar(
         "INSERT INTO v2_ai_message \
-         (session_id, user_id, role, content, status, client_request_id, created_at, updated_at) \
-         VALUES ($1, 1, 'user', 'stale prompt', 'completed', $2, NOW() - INTERVAL '15 minutes', NOW() - INTERVAL '15 minutes') \
+         (session_id, role, content, status, client_request_id, created_at, updated_at) \
+         VALUES ($1, 'user', 'stale prompt', 'completed', $2, NOW() - INTERVAL '15 minutes', NOW() - INTERVAL '15 minutes') \
          RETURNING id",
     )
     .bind(stale_session.id)
@@ -853,8 +863,8 @@ async fn pg_ai_chat_end_to_end_with_mock_openai() {
     .unwrap();
     let stale_assistant_id: i64 = sqlx::query_scalar(
         "INSERT INTO v2_ai_message \
-         (session_id, user_id, role, content, status, reply_to_message_id, reserved_tokens, created_at, updated_at) \
-         VALUES ($1, 1, 'assistant', '', 'streaming', $2, 500, NOW() - INTERVAL '15 minutes', NOW() - INTERVAL '15 minutes') \
+         (session_id, role, content, status, reply_to_message_id, reserved_tokens, created_at, updated_at) \
+         VALUES ($1, 'assistant', '', 'streaming', $2, 500, NOW(), NOW() - INTERVAL '15 minutes') \
          RETURNING id",
     )
     .bind(stale_session.id)
@@ -913,6 +923,7 @@ async fn pg_ai_chat_end_to_end_with_mock_openai() {
                 1,
                 AiSendRequest {
                     session_id: blocked_session.id,
+                    support: None,
                     content: "This must be blocked".into(),
                     client_request_id: uuid::Uuid::new_v4(),
                     reasoning_effort: None,

@@ -18,6 +18,12 @@ pub fn build_prompt(
     history: &[AiPromptMessage],
     question: &str,
 ) -> AppResult<(Vec<AiPromptMessage>, bool, i64)> {
+    build_prompt_with_system(provider, history, question, AI_SYSTEM_PROMPT)
+}
+
+pub(super) fn build_prompt_with_system(
+    provider: &AiProvider, history: &[AiPromptMessage], question: &str, instructions: &str,
+) -> AppResult<(Vec<AiPromptMessage>, bool, i64)> {
     let budget = i64::from(provider.context_window)
         .saturating_sub(i64::from(provider.max_output_tokens))
         .saturating_sub(512);
@@ -27,7 +33,7 @@ pub fn build_prompt(
         ));
     }
 
-    let system = AiPromptMessage::new("system", AI_SYSTEM_PROMPT);
+    let system = AiPromptMessage::new("system", instructions);
     let current = AiPromptMessage::new("user", question.trim());
     let mut used = message_tokens(&system).saturating_add(message_tokens(&current));
     if used > budget {

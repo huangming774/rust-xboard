@@ -64,7 +64,7 @@ export function PlansPage() {
   const [couponInput, setCouponInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<Schemas['CouponDto'] | null>(null);
 
-  const { action } = useSearch({ from: '/app/plans' });
+  const { action, plan: suggestedId, period: suggestedPeriod } = useSearch({ from: '/app/plans' });
   const [resetOnly, setResetOnly] = useState(false);
   const subscription = useQuery({
     queryKey: ['user', 'subscribe'],
@@ -127,6 +127,20 @@ export function PlansPage() {
     }
     void navigate({ to: '/plans', search: {}, replace: true });
   }, [action, current, sub, canReset, canRenew, navigate]);
+
+  useEffect(() => {
+    if (!suggestedId || !plansQuery.isSuccess || plansQuery.isFetching || !sub) return;
+    const plan = plans.find((p) => p.id === suggestedId);
+    const period = plan && getAvailablePeriods(plan).find((p) => p.key === suggestedPeriod);
+    if (plan && period && plan.sell && plan.capacity_limit !== 'Sold out' && plan.capacity_limit !== 0 &&
+        (plan.id !== current?.id || plan.renew)) {
+      openPlanCheckout(plan);
+      setSelectedPeriod(period.key);
+    } else {
+      toast.error(t('ai.help.changed'));
+    }
+    void navigate({ to: '/plans', search: {}, replace: true });
+  }, [suggestedId, suggestedPeriod, sub, current?.id, plans, plansQuery.isSuccess, plansQuery.isFetching, navigate, t, toast]);
 
   const couponMutation = useMutation({
     mutationFn: async () => {

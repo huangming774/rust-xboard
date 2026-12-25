@@ -24,6 +24,8 @@ import {
   ReasoningEffortSlider,
   type ReasoningEffort,
 } from '@/components/ai/ReasoningEffortSlider';
+import { defaultSupport, userQuestion, supportRequest, SupportTools, SupportLinks } from '@/components/ai/SupportTools';
+import { QueryFailure } from '@/components/QueryFailure';
 import { ThinkingDisclosure } from '@/components/ai/ThinkingDisclosure';
 import {
   applyStreamDelta,
@@ -129,13 +131,21 @@ export function AiAssistantPage() {
 
 function AiChat() {
   const { open: sidebarOpen, isMobile, setOpenMobile } = useSidebar();
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const toast = useToast();
   const queryClient = useQueryClient();
 
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<AiMessage[]>([]);
   const [draft, setDraft] = useState('');
+  const [support, setSupport] = useState(defaultSupport);
+  const currency = useQuery({
+    queryKey: ['guest', 'comm', 'config'],
+    queryFn: async () => unwrapEnvelope(await apiClient.GET('/api/v1/guest/comm/config')),
+    staleTime: 120_000,
+  });
+  const symbol = currency.data?.currency_symbol ?? '¥';
+  const question = userQuestion(support, draft, t, symbol);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [retryRequest, setRetryRequest] = useState<Schemas['AiSendRequest'] | null>(null);
@@ -229,6 +239,13 @@ function AiChat() {
     abortRef.current?.abort();
     const session = unwrapEnvelope(
       await apiClient.POST('/api/v1/user/ai/session/create', { body: { title: null } }),
+    );
+    // Publish the new session before switching views. A stale list would select
+    // the previous thread while its replacement is still being fetched.
+    const listKey = ['user', 'ai', 'sessions'];
+    await queryClient.cancelQueries({ queryKey: listKey });
+    queryClient.setQueryData<AiSession[]>(listKey, (list) =>
+      [session, ...(list ?? []).filter((s) => s.id !== session.id)],
     );
     setActiveId(session.id);
     activeAssistantRef.current = null;
@@ -353,7 +370,7 @@ function AiChat() {
 
   const submitQuestion = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const content = draft.trim();
+    const content = question;
     if (!content || sending || createMutation.isPending) return;
     let sessionId = activeId;
     if (!sessionId) {
@@ -398,11 +415,14 @@ function AiChat() {
       content,
       client_request_id: crypto.randomUUID(),
       reasoning_effort: reasoningEffort,
+      support: supportRequest(support, locale),
     };
     await executeRequest(request);
   };
 
   const startFreshDraft = () => {
+    setSupport(defaultSupport);
+    setDraft('');
     requestSeqRef.current += 1;
     abortRef.current?.abort();
     abortRef.current = null;
@@ -432,6 +452,8 @@ function AiChat() {
     setStatusText('');
     setMessages([]);
     setActiveId(sessionId);
+    setSupport(defaultSupport);
+    setDraft('');
     setOpenMobile(false);
   };
 
@@ -456,6 +478,7 @@ function AiChat() {
     );
   }
 
+  if (configQuery.isError) return <QueryFailure query={configQuery} />;
   if (!configQuery.data?.enabled) {
     return (
       <section className="xb-ai-stage xb-ai-canvas flex h-[calc(100dvh-4rem)] w-full flex-col items-center justify-center px-6 text-center text-[var(--ai-fg)]">
@@ -473,7 +496,7 @@ function AiChat() {
   const quota = configQuery.data;
   const sessions = sessionsQuery.data ?? [];
   const activeSession = sessions.find((session) => session.id === activeId);
-  const isWelcomeView = messages.length === 0 && !messagesQuery.isLoading;
+  const isWelcomeView = messages.length === 0 && !messagesQuery.isLoading && !messagesQuery.isError;
   const activeModel = activeSession?.model ?? quota.model ?? '';
   const quotaRatio =
     quota.daily_token_quota > 0
@@ -534,6 +557,7 @@ function AiChat() {
           aria-labelledby="ai-input-label"
           className="relative rounded-3xl px-4 pt-3.5 pb-3 focus-within:outline-2 focus-within:outline-[var(--ai-accent)]"
         >
+          <SupportTools value={support} change={setSupport} disabled={sending || createMutation.isPending} symbol={symbol} />
           <label id="ai-input-label" htmlFor="ai-question" className="sr-only">
             {t('ai.inputLabel')}
           </label>
@@ -551,10 +575,10 @@ function AiChat() {
                 event.currentTarget.form?.requestSubmit();
               }
             }}
-            required
-            maxLength={16_000}
+            required={!question}
+            maxLength={15_800}
             rows={1}
-            placeholder={t('ai.inputPlaceholder')}
+            placeholder={t('ai.help.placeholder.' + support.mode)}
             className="block max-h-[200px] min-h-[52px] w-full resize-none bg-transparent text-[15px] leading-6 text-[var(--ai-fg)] placeholder:text-[var(--ai-muted)] focus:outline-none"
           />
 
@@ -605,7 +629,7 @@ function AiChat() {
                   variant="filled"
                   icon={<ArrowUp />}
                   loading={createMutation.isPending}
-                  disabled={!draft.trim()}
+                  disabled={!question}
                   aria-label={t('ai.send')}
                 />
               )}
@@ -696,8 +720,8 @@ function AiChat() {
         />
 
         {isWelcomeView ? (
-          <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-4 pb-10 sm:px-6">
-            <div className="flex w-full max-w-[44rem] flex-col items-center">
+          <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 pb-10 sm:px-6">
+            <div className="my-auto flex w-full max-w-[44rem] shrink-0 flex-col items-center">
               <div className="mb-7 flex flex-col items-center gap-3.5 text-center">
                 <AiPrismMark className="h-12 w-12 shrink-0" />
                 <h1 className="font-[var(--font-display)] text-[clamp(1.75rem,3.1vw,2.35rem)] font-semibold leading-tight tracking-[-0.03em] text-[var(--ai-fg)]">
@@ -725,6 +749,7 @@ function AiChat() {
           <>
             <ScrollArea role="region" aria-label={t('ai.messages')} tabIndex={0}>
               <div className="mx-auto w-full max-w-[47rem] space-y-7 px-4 pt-3 pb-8 sm:px-6">
+                {messagesQuery.isError && <QueryFailure query={messagesQuery} />}
                 {messagesQuery.isLoading && messages.length === 0 && (
                   <div className="flex justify-center py-12 text-[14px] text-[var(--ai-muted)]">
                     <Spinner aria-label={t('common.loading')} />
@@ -766,7 +791,10 @@ function AiChat() {
 
                         {message.content ? (
                           <div className="xb-ai-markdown">
-                            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                            <ReactMarkdown remarkPlugins={[remarkGfm]} components={isStreamingMsg || message.support ? {
+                              img: () => null,
+                              a: ({ children }) => <span>{children}</span>,
+                            } : undefined}>
                               {message.content}
                             </ReactMarkdown>
                           </div>
@@ -777,6 +805,7 @@ function AiChat() {
                           </div>
                         ) : null}
 
+                        {message.status === 'completed' && message.support && <SupportLinks links={message.support} />}
                         {!isStreamingMsg && message.content && (
                           <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[13px] text-[var(--ai-muted)]">
                             <Button
@@ -814,12 +843,13 @@ function AiChat() {
               </div>
             </ScrollArea>
 
-            <div className="shrink-0 px-4 pt-2 pb-4 sm:px-6">
+            <div className="shrink-0 px-4 pt-2 pb-4 sm:px-6"
+              style={isMobile ? { paddingBottom: 'calc(5.5rem + env(safe-area-inset-bottom, 0px))' } : undefined}>
               <div className="mx-auto w-full max-w-[44rem]">
                 {renderComposer(true)}
-                <p className="mt-2 text-center text-[13px] text-[var(--ai-muted)]">
+                {!isMobile && <p className="mt-2 text-center text-[13px] text-[var(--ai-muted)]">
                   {t('ai.keyboardHint')}
-                </p>
+                </p>}
               </div>
             </div>
           </>

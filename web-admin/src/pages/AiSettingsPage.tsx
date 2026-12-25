@@ -3,6 +3,7 @@ import { Bot, CheckCircle2, KeyRound, Loader2, Plus, Save, TestTube2, Trash2 } f
 import { useEffect, useState, type FormEvent } from 'react';
 import { adminPathParams, apiClient, type Schemas, unwrapEnvelope } from '@/api/client';
 import { Button } from '@/components/ui/button';
+import { RagSettingsPanel } from '@/components/RagSettingsPanel';
 import { Switch } from '@/components/ui/controls';
 import { Input, Select } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -107,6 +108,7 @@ export function AiSettingsPage() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['admin', 'ai', 'providers'] }),
       queryClient.invalidateQueries({ queryKey: ['admin', 'ai', 'settings'] }),
+      queryClient.invalidateQueries({ queryKey: ['admin', 'ai', 'rag'] }),
     ]);
   };
 
@@ -205,14 +207,14 @@ export function AiSettingsPage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-xl font-semibold text-foreground">AI 助手</h1>
-        <p className="mt-1 text-sm text-secondary">配置通用 OpenAI 兼容模型；不读取知识库，不查询或操作用户账户。</p>
+        <p className="mt-1 text-sm text-secondary">配置站内客服使用的模型。用户可查阅公开教程、比较在售套餐或获取设备引导。助手不能代替用户下单。</p>
       </div>
 
       <Glass variant="regular" className="rounded-2xl p-5" aria-labelledby="ai-global-title">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 id="ai-global-title" className="text-sm font-semibold">全局开关与成本限制</h2>
-            <p className="mt-1 text-xs text-secondary">默认关闭。可统一配置全部用户每日 Token 额度、每日可用次数及速率限制；启用前需有已配置 Key 的默认供应商。</p>
+            <p className="mt-1 text-xs text-secondary">启用前请配置默认供应商和密钥。后台分析与用户聊天共用全站 Token 额度。</p>
           </div>
           <label className="flex min-h-10 items-center gap-2 text-sm font-medium">
             <Switch
@@ -232,6 +234,26 @@ export function AiSettingsPage() {
             void settingsMutation.mutateAsync(settings);
           }}
         >
+          <fieldset className="mb-5 grid gap-4 rounded-xl border border-border p-4 md:grid-cols-2">
+            <legend className="px-1 text-xs font-semibold text-secondary">后台自动分析</legend>
+            <label className="flex items-start gap-3">
+              <Switch aria-label="自动生成工单草稿" checked={!!settings.auto_ticket_drafts}
+                onCheckedChange={(enabled) => setSettings((s) => ({ ...s, auto_ticket_drafts: enabled }))} />
+              <span className="space-y-1">
+                <span className="block text-sm font-semibold">自动生成工单草稿</span>
+                <span className="block text-xs leading-5 text-secondary">待回复工单的主题和最近 6 条消息经过敏感内容过滤后，连同相关公开教程交给默认模型。仅生成内部草稿，需客服审核发送。</span>
+              </span>
+            </label>
+            <label className="flex items-start gap-3">
+              <Switch aria-label="自动解读运营摘要" checked={!!settings.auto_digest_analysis}
+                onCheckedChange={(enabled) => setSettings((s) => ({ ...s, auto_digest_analysis: enabled }))} />
+              <span className="space-y-1">
+                <span className="block text-sm font-semibold">自动解读运营摘要</span>
+                <span className="block text-xs leading-5 text-secondary">为前一日和上一完整周的运营数据生成解读。仅向模型发送汇总指标，结果保存在运营数据中心。</span>
+              </span>
+            </label>
+            <p className="text-xs leading-5 text-secondary md:col-span-2">以上开关默认关闭，需同时开启 AI 助手才会自动调用模型。关闭时仍保留本地工单初判和运营摘要。</p>
+          </fieldset>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
             <label className="space-y-1.5 text-xs font-medium text-secondary">
             每用户每日 Token 额度
@@ -305,6 +327,8 @@ export function AiSettingsPage() {
           </Button>
         </form>
       </Glass>
+
+      <RagSettingsPanel providers={providersQuery.data ?? []} aiEnabled={!!settingsQuery.data?.enabled} />
 
       <div className="grid items-start gap-5 xl:grid-cols-[22rem_minmax(0,1fr)]">
         <Glass variant="regular" className="rounded-2xl p-4" aria-labelledby="ai-provider-list-title">

@@ -47,7 +47,7 @@ impl JobRunner {
             ctx.traffic_reset_admin.clone(),
             ctx.node_registry.clone(),
             Arc::clone(&metrics),
-        ));
+        ).with_support(ctx.ai.clone()));
 
         Self {
             ctx,
@@ -79,7 +79,7 @@ impl JobRunner {
         info!("xboard-jobs runtime initialized and ready for scheduled tasks");
     }
 
-    /// Starts the async worker pool and registers + launches all 10 periodic cron jobs.
+    /// Starts the async worker pool and registers + launches all periodic cron jobs.
     pub async fn start(&mut self) -> anyhow::Result<()> {
         if self.scheduler.is_some() {
             return Ok(());
@@ -139,7 +139,7 @@ pub const FIVE_MINUTE_SLOT_LOCK_TTL_SECS: u64 = 360;
 /// Slot lock TTL for daily (`%Y-%m-%d`) cron jobs: covers the entire 24-hour UTC date slot.
 pub const DAILY_SLOT_LOCK_TTL_SECS: u64 = 86_400;
 
-/// Builds a `tokio_cron_scheduler::JobScheduler` containing all 10 Xboard periodic jobs
+/// Builds a `tokio_cron_scheduler::JobScheduler` containing all Xboard periodic jobs
 /// plus the 1-minute scheduler heartbeat.
 pub async fn build_cron_scheduler(tasks: Arc<ScheduledTasks>) -> anyhow::Result<JobScheduler> {
     let sched = JobScheduler::new().await?;
@@ -381,6 +381,41 @@ pub async fn build_cron_scheduler(tasks: Arc<ScheduledTasks>) -> anyhow::Result<
             .await?;
     }
 
+    // Indexing has independent concurrency and leases. A slow embedding batch
+    // must not hold up customer support, billing or node checks.
+    {
+        let t = Arc::clone(&tasks);
+        sched
+            .add(Job::new_async("40 * * * * *", move |_id, _l| {
+                let t = Arc::clone(&t);
+                Box::pin(async move {
+                    let slot = format!("slot:job:ai_rag:{}", Utc::now().timestamp() / 60);
+                    if let Err(e) = run_once_per_slot(t.lock(), &slot, MINUTE_SLOT_LOCK_TTL_SECS, || async {
+                        t.run_rag().await
+                    }).await {
+                        error!(error=%e, "Knowledge indexing task failed");
+                    }
+                })
+            })?)
+            .await?;
+    }
+
+    // Customer support runs separately from node checks. Persisted period keys
+    // and message revisions also protect retries after downtime or replica failover.
+    {
+        let t = Arc::clone(&tasks);
+        sched.add(Job::new_async("20 * * * * *", move |_id, _l| {
+            let t = Arc::clone(&t);
+            Box::pin(async move {
+                let now = Utc::now();
+                let slot = format!("slot:job:ai_support:{}", now.timestamp()/60);
+                if let Err(e) = run_once_per_slot(t.lock(), &slot, MINUTE_SLOT_LOCK_TTL_SECS,
+                    || async {t.run_support(now).await}).await {
+                    error!(error=%e,"AI support task failed");
+                }
+            })
+        })?).await?;
+    }
     Ok(sched)
 }
 

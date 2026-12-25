@@ -1098,6 +1098,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/{secure_path}/ai/digests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["digest_archive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/ai/digests/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["generate_digest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/{secure_path}/ai/provider/clearKey": {
         parameters: {
             query?: never;
@@ -1178,6 +1210,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/{secure_path}/ai/rag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["rag_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/ai/rag/rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rag_rebuild"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/ai/rag/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rag_save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/ai/rag/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rag_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/{secure_path}/ai/settings/fetch": {
         parameters: {
             query?: never;
@@ -1204,6 +1300,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["ai_settings_save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/ai/ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ticket_assistance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/ai/ticket/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["generate_ticket"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3817,6 +3945,7 @@ export interface components {
             /** Format: uuid */
             session_id: string;
             status: string;
+            support?: components["schemas"]["SupportLinks"] | null;
             usage_estimated: boolean;
         };
         AiProviderDto: {
@@ -3921,6 +4050,7 @@ export interface components {
             reasoning_effort?: components["schemas"]["AiReasoningEffort"] | null;
             /** Format: uuid */
             session_id: string;
+            support?: components["schemas"]["SupportRequest"] | null;
         };
         AiSessionCreateRequest: {
             title?: string | null;
@@ -3942,6 +4072,8 @@ export interface components {
             title: string;
         };
         AiSettings: {
+            auto_digest_analysis?: boolean;
+            auto_ticket_drafts?: boolean;
             enabled: boolean;
             /** Format: int64 */
             global_daily_token_quota: number;
@@ -3970,6 +4102,7 @@ export interface components {
             context_truncated: boolean;
             /** Format: int64 */
             message_id: number;
+            support?: components["schemas"]["SupportLinks"] | null;
             /** @enum {string} */
             type: "done";
             usage: components["schemas"]["AiUsage"];
@@ -4163,6 +4296,8 @@ export interface components {
         /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
         ApiEnvelope_AiSettings: {
             data?: {
+                auto_digest_analysis?: boolean;
+                auto_ticket_drafts?: boolean;
                 enabled: boolean;
                 /** Format: int64 */
                 global_daily_token_quota: number;
@@ -4293,6 +4428,17 @@ export interface components {
                 updated_at: number;
                 /** Format: int64 */
                 value: number;
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_DigestArchive: {
+            data?: {
+                ai_enabled: boolean;
+                automatic: boolean;
+                items: components["schemas"]["OpsDigest"][];
             };
             error?: unknown;
             message: string;
@@ -4947,6 +5093,41 @@ export interface components {
             status: string;
         };
         /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_RagProbe: {
+            data?: {
+                /** Format: int32 */
+                dimensions: number;
+                /** Format: int64 */
+                latency_ms: number;
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_RagStatus: {
+            data?: {
+                available: boolean;
+                /** Format: int64 */
+                chunks: number;
+                config: components["schemas"]["RagSettings"];
+                /** Format: int32 */
+                dimensions: number;
+                /** Format: int64 */
+                failed: number;
+                /** Format: int64 */
+                indexed: number;
+                last_error?: string | null;
+                /** Format: int64 */
+                published: number;
+                /** Format: int64 */
+                used_tokens: number;
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
         ApiEnvelope_RedisCacheStatusDto: {
             /** @description Admin-facing runtime status for optional Redis caching (`GET/POST /system/redisCache`). */
             data?: {
@@ -5118,6 +5299,17 @@ export interface components {
             data?: {
                 active: string;
                 themes: unknown;
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_TicketAssistance: {
+            data?: {
+                ai_enabled: boolean;
+                automatic: boolean;
+                item?: components["schemas"]["TicketDraft"] | null;
             };
             error?: unknown;
             message: string;
@@ -5470,6 +5662,7 @@ export interface components {
                 /** Format: uuid */
                 session_id: string;
                 status: string;
+                support?: components["schemas"]["SupportLinks"] | null;
                 usage_estimated: boolean;
             }[];
             error?: unknown;
@@ -5894,6 +6087,11 @@ export interface components {
             message: string;
             status: string;
         };
+        ArticleSource: {
+            /** Format: int64 */
+            id: number;
+            title: string;
+        };
         AuditLogAdminBrief: {
             email: string;
             /** Format: int64 */
@@ -6058,6 +6256,16 @@ export interface components {
             /** Format: int64 */
             id: number;
             show?: boolean | null;
+        };
+        DigestArchive: {
+            ai_enabled: boolean;
+            automatic: boolean;
+            items: components["schemas"]["OpsDigest"][];
+        };
+        /** @enum {string} */
+        DigestCadence: "day" | "week";
+        DigestRequest: {
+            cadence: components["schemas"]["DigestCadence"];
         };
         /** @description PEM-encoded ECH (Encrypted Client Hello) key pair returned by `GET /server/manage/generateEchKey`. */
         EchKeyPair: {
@@ -6679,6 +6887,17 @@ export interface components {
             redis_state: string;
             routes: components["schemas"]["RouteLatency"][];
         };
+        OpsDigest: {
+            analysis?: string | null;
+            cadence: string;
+            /** Format: date */
+            end_on: string;
+            facts: string;
+            /** Format: date */
+            start_on: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
         /** @description Request body for `POST /api/v1/user/order/cancel`. */
         OrderCancelRequest: {
             trade_no: string;
@@ -6839,6 +7058,19 @@ export interface components {
             id: number;
             name: string;
         };
+        PlanMatch: {
+            /** Format: int32 */
+            device_limit?: number | null;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            period: string;
+            /** Format: int64 */
+            price_cents: number;
+            symbol: string;
+            /** Format: double */
+            traffic_gb: number;
+        };
         PlanQuickUpdateRequest: {
             /** Format: int64 */
             id: number;
@@ -6998,6 +7230,39 @@ export interface components {
         QuickLoginUrlRequest: {
             auth_data?: string | null;
             redirect?: string | null;
+        };
+        RagProbe: {
+            /** Format: int32 */
+            dimensions: number;
+            /** Format: int64 */
+            latency_ms: number;
+        };
+        RagSettings: {
+            /** Format: int64 */
+            daily_token_quota: number;
+            enabled: boolean;
+            /** Format: float */
+            min_similarity: number;
+            model: string;
+            /** Format: int64 */
+            provider_id?: number | null;
+        };
+        RagStatus: {
+            available: boolean;
+            /** Format: int64 */
+            chunks: number;
+            config: components["schemas"]["RagSettings"];
+            /** Format: int32 */
+            dimensions: number;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            indexed: number;
+            last_error?: string | null;
+            /** Format: int64 */
+            published: number;
+            /** Format: int64 */
+            used_tokens: number;
         };
         /** @description Admin-facing runtime status for optional Redis caching (`GET/POST /system/redisCache`). */
         RedisCacheStatusDto: {
@@ -7367,6 +7632,39 @@ export interface components {
             /** Format: int64 */
             id: number;
         };
+        SupportLinks: {
+            articles: components["schemas"]["ArticleSource"][];
+            device?: string | null;
+            mode: components["schemas"]["SupportMode"];
+            plans: components["schemas"]["PlanMatch"][];
+        };
+        /** @enum {string} */
+        SupportMode: "auto" | "knowledge" | "plan" | "guide" | "chat";
+        SupportRequest: {
+            /**
+             * Format: int64
+             * @default null
+             */
+            budget_cents: number | null;
+            /** @default null */
+            device: string | null;
+            /**
+             * Format: int32
+             * @default null
+             */
+            devices: number | null;
+            /** @default null */
+            language: string | null;
+            /** @default auto */
+            mode: components["schemas"]["SupportMode"];
+            /** @default null */
+            period: string | null;
+            /**
+             * Format: int64
+             * @default null
+             */
+            traffic_gb: number | null;
+        };
         SystemStatusDto: {
             horizon: boolean;
             schedule: boolean;
@@ -7390,9 +7688,32 @@ export interface components {
         ThemeNameRequest: {
             name: string;
         };
+        TicketAssistance: {
+            ai_enabled: boolean;
+            automatic: boolean;
+            item?: components["schemas"]["TicketDraft"] | null;
+        };
         TicketCloseRequest: {
             /** Format: int64 */
             id: number;
+        };
+        TicketDraft: {
+            by_model: boolean;
+            category: string;
+            draft: string;
+            /** Format: int64 */
+            message_id: number;
+            summary: string;
+            /** Format: int64 */
+            ticket_id: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        TicketDraftRequest: {
+            /** Format: int64 */
+            message_id: number;
+            /** Format: int64 */
+            ticket_id: number;
         };
         TicketDto: {
             /** Format: int64 */
@@ -9468,6 +9789,56 @@ export interface operations {
             };
         };
     };
+    digest_archive: {
+        parameters: {
+            query: {
+                cadence: components["schemas"]["DigestCadence"];
+            };
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recent daily or weekly operations summaries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_DigestArchive"];
+                };
+            };
+        };
+    };
+    generate_digest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DigestRequest"];
+            };
+        };
+        responses: {
+            /** @description Generate latest closed period and optional AI analysis */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_DigestArchive"];
+                };
+            };
+        };
+    };
     ai_provider_clear_key: {
         parameters: {
             query?: never;
@@ -9599,6 +9970,102 @@ export interface operations {
             };
         };
     };
+    rag_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Retrieval settings and indexing progress */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_RagStatus"];
+                };
+            };
+        };
+    };
+    rag_rebuild: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Schedule all published tutorials for reindexing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_RagStatus"];
+                };
+            };
+        };
+    };
+    rag_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RagSettings"];
+            };
+        };
+        responses: {
+            /** @description Validate and save retrieval settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_RagStatus"];
+                };
+            };
+        };
+    };
+    rag_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RagSettings"];
+            };
+        };
+        responses: {
+            /** @description Probe the selected embedding model */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_RagProbe"];
+                };
+            };
+        };
+    };
     ai_settings_fetch: {
         parameters: {
             query?: never;
@@ -9645,6 +10112,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiEnvelope_AiSettings"];
+                };
+            };
+        };
+    };
+    ticket_assistance: {
+        parameters: {
+            query: {
+                id: number;
+            };
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Private ticket triage and editable reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_TicketAssistance"];
+                };
+            };
+        };
+    };
+    generate_ticket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Generate a private draft for this customer turn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_TicketAssistance"];
                 };
             };
         };

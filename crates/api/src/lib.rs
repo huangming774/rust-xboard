@@ -101,7 +101,6 @@ impl Modify for SecurityAddon {
     modifiers(&SecurityAddon),
     info(
         title = "Xboard Rust API",
-        version = "0.1.0",
         description = "Xboard Rust + PostgreSQL + React 19 Backend OpenAPI 3.0 Specification"
     )
 )]

@@ -1,3 +1,4 @@
+use super::{SupportLinks, SupportRequest};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -127,6 +128,10 @@ fn default_user_daily_request_quota() -> i32 {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct AiSettings {
     pub enabled: bool,
+    #[serde(default)]
+    pub auto_ticket_drafts: bool,
+    #[serde(default)]
+    pub auto_digest_analysis: bool,
     pub user_daily_token_quota: i64,
     pub global_daily_token_quota: i64,
     #[serde(default = "default_user_daily_request_quota")]
@@ -139,6 +144,8 @@ impl Default for AiSettings {
     fn default() -> Self {
         Self {
             enabled: false,
+            auto_ticket_drafts: false,
+            auto_digest_analysis: false,
             user_daily_token_quota: 20_000,
             global_daily_token_quota: 200_000,
             user_daily_request_quota: default_user_daily_request_quota(),
@@ -203,6 +210,8 @@ pub struct AiSessionDeleteRequest {
 
 #[derive(Debug, Clone, FromRow)]
 pub struct AiMessage {
+    pub support: Option<sqlx::types::Json<SupportLinks>>,
+    pub support_request: Option<sqlx::types::Json<SupportRequest>>,
     pub id: i64,
     pub session_id: Uuid,
     pub reply_to_message_id: Option<i64>,
@@ -223,6 +232,7 @@ pub struct AiMessage {
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct AiMessageDto {
+    pub support: Option<SupportLinks>,
     pub id: i64,
     pub session_id: Uuid,
     pub reply_to_message_id: Option<i64>,
@@ -245,6 +255,7 @@ impl From<AiMessage> for AiMessageDto {
             id: row.id,
             session_id: row.session_id,
             reply_to_message_id: row.reply_to_message_id,
+            support: row.support.map(|v| v.0),
             role: row.role,
             content: row.content,
             reasoning_content: row.reasoning_content,
@@ -280,6 +291,8 @@ impl AiReasoningEffort {
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct AiSendRequest {
+    #[serde(default)]
+    pub support: Option<SupportRequest>,
     pub session_id: Uuid,
     pub content: String,
     pub client_request_id: Uuid,
@@ -324,6 +337,7 @@ pub enum AiStreamEvent {
         content: String,
     },
     Done {
+        support: Option<SupportLinks>,
         message_id: i64,
         usage: AiUsage,
         usage_estimated: bool,

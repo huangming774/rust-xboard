@@ -91,8 +91,11 @@ const dashboardRoute = createRoute({
 const plansRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/plans',
-  validateSearch: (search: Record<string, unknown>): { action?: 'renew' | 'reset' } =>
-    search.action === 'reset' || search.action === 'renew' ? { action: search.action } : {},
+  validateSearch: (search: Record<string, unknown>): { action?: 'renew' | 'reset'; plan?: number; period?: string } => {
+    if (search.action === 'reset' || search.action === 'renew') return { action: search.action };
+    const plan = Number(search.plan);
+    return Number.isSafeInteger(plan) && plan > 0 ? { plan, period: typeof search.period === 'string' ? search.period : undefined } : {};
+  },
   component: lazyRouteComponent(() => import('@/pages/PlansPage'), 'PlansPage'),
 });
 
@@ -141,6 +144,10 @@ const ticketDetailRoute = createRoute({
 const knowledgeRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/knowledge',
+  validateSearch: (search: Record<string, unknown>): { article?: number } => {
+    const article = Number(search.article);
+    return Number.isSafeInteger(article) && article > 0 ? { article } : {};
+  },
   component: lazyRouteComponent(() => import('@/pages/KnowledgePage'), 'KnowledgePage'),
 });
 

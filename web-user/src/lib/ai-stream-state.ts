@@ -48,6 +48,7 @@ export function applyStreamDone(
           completion_tokens: event.usage.completion_tokens,
           usage_estimated: event.usage_estimated,
           context_truncated: event.context_truncated,
+          support: event.support,
         }
       : message,
   );

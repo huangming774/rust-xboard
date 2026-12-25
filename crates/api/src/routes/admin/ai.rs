@@ -1,9 +1,11 @@
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use xboard_core::services::ai::{
     AiProviderDto, AiProviderIdRequest, AiProviderSaveRequest, AiProviderTestResult, AiSettings,
+    DigestArchive, DigestCadence, DigestRequest, RagProbe, RagSettings, RagStatus,
+    TicketAssistance, TicketDraftRequest,
 };
 
 use crate::extractors::{AdminUser, FlexibleBody};
@@ -139,8 +141,121 @@ pub async fn ai_settings_save(
     Ok(ApiEnvelope::success(data))
 }
 
+#[utoipa::path(get, path="/api/v2/{secure_path}/ai/rag", tag="AdminAi",
+    security(("bearer_auth"=[])), params(("secure_path"=String,Path)),
+    responses((status=200,description="Retrieval settings and indexing progress",body=ApiEnvelope<RagStatus>)))]
+pub async fn rag_status(
+    State(state): State<AppState>,
+    AdminUser(_admin): AdminUser,
+) -> ApiResult<Json<ApiEnvelope<RagStatus>>> {
+    Ok(ApiEnvelope::success(
+        state.ai_service()?.rag_status().await?,
+    ))
+}
+
+#[utoipa::path(post, path="/api/v2/{secure_path}/ai/rag/test", tag="AdminAi",
+    security(("bearer_auth"=[])), params(("secure_path"=String,Path)), request_body=RagSettings,
+    responses((status=200,description="Probe the selected embedding model",body=ApiEnvelope<RagProbe>)))]
+pub async fn rag_test(
+    State(state): State<AppState>,
+    AdminUser(_admin): AdminUser,
+    FlexibleBody(req): FlexibleBody<RagSettings>,
+) -> ApiResult<Json<ApiEnvelope<RagProbe>>> {
+    Ok(ApiEnvelope::success(
+        state.ai_service()?.test_rag(&req).await?,
+    ))
+}
+
+#[utoipa::path(post, path="/api/v2/{secure_path}/ai/rag/save", tag="AdminAi",
+    security(("bearer_auth"=[])), params(("secure_path"=String,Path)), request_body=RagSettings,
+    responses((status=200,description="Validate and save retrieval settings",body=ApiEnvelope<RagStatus>)))]
+pub async fn rag_save(
+    State(state): State<AppState>,
+    AdminUser(_admin): AdminUser,
+    FlexibleBody(req): FlexibleBody<RagSettings>,
+) -> ApiResult<Json<ApiEnvelope<RagStatus>>> {
+    Ok(ApiEnvelope::success(
+        state.ai_service()?.save_rag(&req).await?,
+    ))
+}
+
+#[utoipa::path(post, path="/api/v2/{secure_path}/ai/rag/rebuild", tag="AdminAi",
+    security(("bearer_auth"=[])), params(("secure_path"=String,Path)),
+    responses((status=200,description="Schedule all published tutorials for reindexing",body=ApiEnvelope<RagStatus>)))]
+pub async fn rag_rebuild(
+    State(state): State<AppState>,
+    AdminUser(_admin): AdminUser,
+) -> ApiResult<Json<ApiEnvelope<RagStatus>>> {
+    Ok(ApiEnvelope::success(
+        state.ai_service()?.rebuild_rag().await?,
+    ))
+}
+
+#[derive(serde::Deserialize)]
+pub struct TicketQuery {
+    id: i64,
+}
+
+#[utoipa::path(get,path="/api/v2/{secure_path}/ai/ticket",tag="AdminAi",security(("bearer_auth"=[])),
+    params(("secure_path"=String,Path),("id"=i64,Query)),
+    responses((status=200,description="Private ticket triage and editable reply",body=ApiEnvelope<TicketAssistance>)))]
+pub async fn ticket_assistance(
+    State(state): State<AppState>,
+    AdminUser(_admin): AdminUser,
+    Query(req): Query<TicketQuery>,
+) -> ApiResult<Json<ApiEnvelope<TicketAssistance>>> {
+    Ok(ApiEnvelope::success(
+        state.ai_service()?.ticket_assistance(req.id).await?,
+    ))
+}
+
+#[utoipa::path(post,path="/api/v2/{secure_path}/ai/ticket/generate",tag="AdminAi",security(("bearer_auth"=[])),
+    params(("secure_path"=String,Path)),request_body=TicketDraftRequest,
+    responses((status=200,description="Generate a private draft for this customer turn",body=ApiEnvelope<TicketAssistance>)))]
+pub async fn generate_ticket(
+    State(state): State<AppState>,
+    AdminUser(_admin): AdminUser,
+    FlexibleBody(req): FlexibleBody<TicketDraftRequest>,
+) -> ApiResult<Json<ApiEnvelope<TicketAssistance>>> {
+    Ok(ApiEnvelope::success(
+        state.ai_service()?.generate_ticket(req).await?,
+    ))
+}
+
+#[utoipa::path(get,path="/api/v2/{secure_path}/ai/digests",tag="AdminAi",security(("bearer_auth"=[])),
+    params(("secure_path"=String,Path),("cadence"=DigestCadence,Query)),
+    responses((status=200,description="Recent daily or weekly operations summaries",body=ApiEnvelope<DigestArchive>)))]
+pub async fn digest_archive(
+    State(state): State<AppState>,
+    AdminUser(_admin): AdminUser,
+    Query(req): Query<DigestRequest>,
+) -> ApiResult<Json<ApiEnvelope<DigestArchive>>> {
+    Ok(ApiEnvelope::success(
+        state.ai_service()?.digests(req.cadence).await?,
+    ))
+}
+
+#[utoipa::path(post,path="/api/v2/{secure_path}/ai/digests/generate",tag="AdminAi",security(("bearer_auth"=[])),
+    params(("secure_path"=String,Path)),request_body=DigestRequest,
+    responses((status=200,description="Generate latest closed period and optional AI analysis",body=ApiEnvelope<DigestArchive>)))]
+pub async fn generate_digest(
+    State(state): State<AppState>,
+    AdminUser(_admin): AdminUser,
+    FlexibleBody(req): FlexibleBody<DigestRequest>,
+) -> ApiResult<Json<ApiEnvelope<DigestArchive>>> {
+    Ok(ApiEnvelope::success(
+        state.ai_service()?.generate_digest(req.cadence).await?,
+    ))
+}
+
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
+        .routes(routes!(rag_status))
+        .routes(routes!(rag_save))
+        .routes(routes!(rag_test))
+        .routes(routes!(rag_rebuild))
+        .routes(routes!(ticket_assistance))
+        .routes(routes!(digest_archive))
         .routes(routes!(ai_provider_fetch))
         .routes(routes!(ai_provider_save))
         .routes(routes!(ai_provider_delete))
@@ -153,5 +268,8 @@ pub fn router() -> OpenApiRouter<AppState> {
 /// mounted outside the default 30s HTTP request timeout layer while retaining full admin auth,
 /// secure_path verification, audit logging, and concurrency limits.
 pub fn long_running_router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(ai_provider_test))
+    OpenApiRouter::new()
+        .routes(routes!(ai_provider_test))
+        .routes(routes!(generate_ticket))
+        .routes(routes!(generate_digest))
 }

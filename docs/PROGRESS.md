@@ -103,7 +103,8 @@
   - [x] 邀请返利 (`InviteController`: `save`, `fetch`, `details`)
   - [x] 工单与佣金提现 (`TicketController`: `save`, `reply`, `close`, `fetch`, `withdraw`)
   - [x] 公告、知识库、公共配置与 Telegram (`NoticeController@fetch`, `KnowledgeController@fetch/getCategory`, `CommController@config/getStripePublicKey`, `TelegramController@getBotInfo`)
-  - [x] 通用 AI 助手 (`ai/config`、会话创建/列表/删除、历史消息、UUID 幂等 SSE 流式问答；不含 RAG 或账户工具)
+  - [x] 通用 AI 助手 (`ai/config`、会话创建/列表/删除、历史消息、UUID 幂等 SSE 流式问答)
+  - [x] [知识库 RAG](AI_SUPPORT.md#知识库混合检索)（关键词检索、可选 pgvector 语义检索、公开教程增量分块、来源引用和工单草稿）
 
 ### 2.6 管理后台接口 (`app/Http/Routes/V2/AdminRoute.php` — `/api/v2/{secure_path}/*`)
 - [x] `config/*` (`V2\Admin\ConfigController`：系统设置读写、模板列表、Telegram Webhook 设置、测试发信)

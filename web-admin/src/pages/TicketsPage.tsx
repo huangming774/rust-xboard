@@ -8,6 +8,7 @@ import {
   type Schemas,
   unwrapEnvelope,
 } from '@/api/client';
+import { TicketAssistant } from '@/components/TicketAssistant';
 import { Button } from '@/components/ui/button';
 import { SearchField, Select, Textarea } from '@/components/ui/input';
 import { formatDateTime } from '@/lib/format';
@@ -100,7 +101,7 @@ export function TicketsPage() {
   const [statusFilter, setStatusFilter] = useState<string>('0');
   const [emailSearch, setEmailSearch] = useState('');
   const [activeId, setActiveId] = useState<number | null>(null);
-  const [replyText, setReplyText] = useState('');
+  const [reply, setReply] = useState<{ ticket: number; message: number; text: string }>();
 
   const listQuery = useQuery({
     queryKey: ['admin', 'tickets', statusFilter, emailSearch.trim()],
@@ -153,19 +154,25 @@ export function TicketsPage() {
     refetchInterval: 5000,
   });
 
+  const detail = detailQuery.data;
+  const latest = detail?.messages.reduce((id, m) => Math.max(id, m.id), 0) ?? 0;
+  const replyText = reply && reply.ticket === detail?.id && reply.message === latest ? reply.text : '';
+  const setReplyText = (text: string) => {
+    if (detail) setReply({ ticket: detail.id, message: latest, text });
+  };
+
   const replyMutation = useMutation({
-    mutationFn: async () => {
-      if (activeId === null) throw new ApiRequestError('No ticket');
+    mutationFn: async (body: { id: number; message: string }) => {
       return unwrapEnvelope(
         await apiClient.POST('/api/v2/{secure_path}/ticket/reply', {
           params: { path: adminPathParams() },
-          body: { id: activeId, message: replyText.trim() },
+          body,
         }),
       );
     },
-    onSuccess: () => {
-      setReplyText('');
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'ticket-detail', activeId] });
+    onSuccess: (_, body) => {
+      setReply((current) => current?.ticket === body.id ? undefined : current);
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'ticket-detail', body.id] });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'tickets'] });
       toast.success('工单回复已发送');
     },
@@ -189,11 +196,9 @@ export function TicketsPage() {
 
   const handleReplySubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!replyText.trim()) return;
-    replyMutation.mutate();
+    if (!detail || !replyText.trim() || replyMutation.isPending || detail.id !== activeId) return;
+    replyMutation.mutate({ id: detail.id, message: replyText.trim() });
   };
-
-  const detail = detailQuery.data;
 
   return (
     <div className="space-y-5">
@@ -201,7 +206,7 @@ export function TicketsPage() {
         <div>
           <h1 className="text-xl font-semibold text-foreground">客服工单回复台</h1>
           <p className="text-xs text-secondary">
-            左侧队列自动轮询待回复工单，右侧实时呈现双向对话流与用户订阅摘要。
+            待回复工单自动更新。核对工单助手的分析和草稿后，可编辑并发送回复。
           </p>
         </div>
 
@@ -338,6 +343,10 @@ export function TicketsPage() {
                 })}
               </div>
 
+              {detail.status === 0 && detail.reply_status === 0 && latest > 0 && (
+                <TicketAssistant key={detail.id + '-' + latest} ticketId={detail.id} messageId={latest}
+                  canInsert={!replyText.trim() && !replyMutation.isPending} insert={setReplyText} />
+              )}
               {detail.status === 0 && (
                 <form
                   onSubmit={handleReplySubmit}
@@ -346,9 +355,11 @@ export function TicketsPage() {
                   <Textarea
                     rows={3}
                     placeholder="输入专业客服回复，按发送后立即通知用户..."
+                    disabled={replyMutation.isPending}
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
-                    className="flex-1"
+                    containerClassName="min-w-0 flex-1"
+                    className="w-full"
                   />
                   <Button
                     type="submit"

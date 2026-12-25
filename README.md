@@ -63,7 +63,7 @@
 
 | 维度 | 能力说明 |
 | :--- | :--- |
-| **🚀 单二进制全栈一体** | 单一 `xboard-api` 二进制内嵌 HTTP API、原生 Axum WebSocket 节点中心、10 项定时任务调度器、持久化异步任务池与双端 SPA 预压缩静态托管（`.zst`/`.br`/`.gz` 直出 + 64 MiB 内存缓存）。 |
+| **🚀 单二进制全栈一体** | 单一 `xboard-api` 二进制内嵌 HTTP API、原生 Axum WebSocket 节点中心、11 项定时任务调度器、持久化异步任务池与双端 SPA 预压缩静态托管（`.zst`/`.br`/`.gz` 直出 + 64 MiB 内存缓存）。 |
 | **🐘 PostgreSQL 优先 + Redis 热切换** | 验证码、一次性登录、分布式锁、设备心跳、异步任务队列与多实例 WS Outbox 均由 PostgreSQL 承接；可选开启 Redis L2 读缓存并支持 10s 跨副本状态同步与 15s 自动熔断回退。 |
 | **💰 零浮点精确账务与流量** | 全链路禁用 `f32`/`f64` 计费：余额、订单、佣金统一使用 `i64`（分），流量统一使用 `i64`（字节），倍率与费率采用 `i128` 整数基点（`bps`），数据库聚合使用 `::numeric` 防 `BIGINT` 溢出。 |
 | **🌐 完整节点协议 & Xray v26.11.9** | 全面兼容 UniProxy V1/V2 HTTP（含预序列化 SHA-1 ETag `304`）、Tidalab 兼容接口及原生多路复用 WebSocket；支持 VLESS Encryption（ML-KEM-768）、REALITY ML-DSA-65（`pqv`/`mldsa65Seed`）、XHTTP（`mode`/`extra`/`xmux`/`downloadSettings`）与 `finalmask`。 |
@@ -89,7 +89,7 @@ flowchart TB
         HTTP["REST API & SPA 托管<br/>Auth / Commerce / Admin(dynamic secure_path) / UniProxy V1&V2 / Precompressed SPA"]
         SubEngine["订阅渲染管线<br/>Moka try_get_with 单飞缓存 · HEAD 零正文快路径 · 模板 AST 缓存 · spawn_blocking 隔离"]
         WS["原生 WebSocket 注册中心<br/>写任务先行 · 4 MiB 字节背压 · 120ms 设备广播合并 · PG Outbox 监听器"]
-        Jobs["内置调度器与工作池 (xboard-jobs)<br/>10 项 Cron (PG 分布式锁) · 自适应退避轮询 · 外部通知半数隔离 · available_at 异步重试"]
+        Jobs["内置调度器与工作池 (xboard-jobs)<br/>11 项 Cron (PG 分布式锁) · 自适应退避轮询 · 外部通知半数隔离 · available_at 异步重试"]
     end
 
     subgraph Data["数据与外部服务"]
@@ -225,7 +225,7 @@ openssl rand -hex 32   # -> JWT_SECRET
 > - `xboard_app`（`DATABASE_URL`）：运行时 API 专用纯 DML 角色（无 DDL/DROP/超管权限）。
 > - 若镜像自带 pgvector（默认镜像已内置），脚本会同时以超管身份启用 `vector` 扩展——`CREATE EXTENSION` 需要超管权限，上述两个角色均不具备。
 
-#### 可选：启用通用 AI 助手
+#### 可选：启用站内智能客服
 
 1. 在 `.env` 中设置独立的 32 字节配置加密密钥（一键安装脚本会自动生成）：
    ```bash
@@ -233,9 +233,10 @@ openssl rand -hex 32   # -> JWT_SECRET
    ```
    `AI_MAX_CONCURRENT_STREAMS` 默认值为 `4`，用于单独限制 AI 流式请求并发。缺少加密密钥不影响原面板启动，但无法保存或解密供应商 Key。
 2. 登录管理后台 → **AI 助手配置**，选择 OpenAI 兼容供应商预设或自定义 Base URL，填写模型和 Key，先执行真实聊天测试，再设为默认并开启全局开关。API Key 使用 AES-256-GCM 加密保存，界面只显示是否已配置，留空更新表示保留原 Key。
-3. 按用户和全站设置每日 Token 额度、每分钟请求数与会话保留天数。上下文上限可按模型配置，最高允许 1,000,000 Token；**实际上限由供应商和模型决定**，系统会预留输出空间并裁剪较早历史，不会把 1M 能力赋予不支持的模型。
+3. 按用户和全站设置每日 Token 额度、每分钟请求数与会话保留天数。上下文上限可按模型配置，最高允许 1,000,000 Token，实际容量由供应商和模型决定。系统会预留输出空间并裁剪较早历史。
+4. 如需语义检索，在 **AI 助手 → 知识库混合检索** 选择支持 `/embeddings` 的供应商，填写向量模型并测试。开启后保存，后台会为已发布的公开教程建立 pgvector 索引。详细步骤与旧库升级方式见[知识库混合检索](docs/AI_SUPPORT.md#知识库混合检索)。
 
-AI 助手只做通用问答，不接入 RAG，不读取订单、订阅凭据、节点或工单，也不执行账户工具。用户问题与回答会发送给所配置的第三方供应商，请勿在日志中记录完整内容。更换 `AI_CONFIG_ENCRYPTION_KEY` 后旧 Key 将无法解密，需在后台重新填写。
+用户可使用公开教程问答、设备引导、在售套餐推荐和通用聊天。工单回复台提供分类、摘要和可编辑草稿，运营数据中心自动保存日报和周报。混合检索、自动工单草稿和自动摘要默认关闭。启用前请阅读[智能客服配置与数据范围](docs/AI_SUPPORT.md)。更换 `AI_CONFIG_ENCRYPTION_KEY` 后旧 Key 将无法解密，需在后台重新填写。
 
 反向代理必须支持 SSE：关闭该接口的响应缓冲并保持长连接。例如 Nginx 对 AI 消息接口设置 `proxy_buffering off;`，并使用与模型响应时间匹配的超时；应用响应已包含 `Cache-Control: no-cache, no-transform` 和 `X-Accel-Buffering: no`。
 
@@ -418,7 +419,7 @@ rust-xboard/
 ├── crates/
 │   ├── core/            # 领域模型、SQLx/Redis 存储、最小权限认证、安全、7 支付网关、全部核心服务
 │   ├── protocols/       # 11 种客户端订阅零 IO 纯函数引擎（含模板 AST / 正则缓存与 HEAD 快路径）
-│   ├── jobs/            # 10 项定时任务（PG 分布式锁）与优先级隔离持久化异步工作池
+│   ├── jobs/            # 11 项定时任务（PG 分布式锁）与优先级隔离持久化异步工作池
 │   └── api/             # Axum HTTP/WS 路由、限流与并发中间件、预压缩 SPA 托管、OpenAPI 导出与 CLI
 ├── migrations/          # SQLx 渐进式迁移（000001 初始化 ~ 000009 队列索引、去重与一致性加固）
 ├── deploy/postgres/     # 01-init-roles.sh（最小权限双角色初始化 + 自动启用 pgvector）
@@ -443,14 +444,14 @@ rust-xboard/
 
 | 工作流 | 文件路径 | 触发方式 | 产出内容 |
 | :--- | :--- | :--- | :--- |
-| **CI** | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Push / PR (`main`)、手动触发 | `cargo clippy -- -D warnings` + 全工作区 125 项测试 + `web-user` & `web-admin` 类型检查与构建 |
+| **CI** | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Push / PR (`main`)、手动触发 | Rust 静态检查与全工作区测试、PostgreSQL 与 pgvector 集成测试、双端类型检查与构建、用户端浏览器测试 |
 | **Docker Package** | [.github/workflows/docker.yml](.github/workflows/docker.yml) | Push (`main` / `v*` tag)、PR、手动触发 | 原生并行构建 `linux/amd64` + `linux/arm64` 多架构镜像并推送至 `ghcr.io/huangming774/rust-xboard` |
 | **Release** | [.github/workflows/release.yml](.github/workflows/release.yml) | Push `v*` tag、手动触发 | 自动发布 GitHub Release，附带双架构预编译压缩包与 `SHA256SUMS.txt` |
 
 ```bash
 # 推送版本标签即可自动触发 Release 与对应版本的 GHCR 多架构镜像发布
-git tag v0.3.0
-git push origin v0.3.0
+git tag -a v0.4.0 -m "Release v0.4.0"
+git push origin v0.4.0
 ```
 
 ---
@@ -470,7 +471,7 @@ git push origin v0.3.0
 # 1. 静态检查（零警告要求）
 cargo clippy --workspace --all-targets -- -D warnings
 
-# 2. 运行全工作区单元、集成、协议、支付与端到端测试（125 项）
+# 2. 运行全工作区单元、集成、协议、支付与端到端测试
 cargo test --workspace
 
 # 3. 重新导出最新 OpenAPI 3.0.3 契约

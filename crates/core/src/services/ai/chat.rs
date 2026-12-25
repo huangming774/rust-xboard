@@ -13,7 +13,7 @@ use super::{
     AiSendRequest, AiSession, AiSessionCreateRequest, AiSessionDeleteRequest, AiSessionDto,
     AiStreamEvent, AiUsage,
 };
-use super::{AiService, build_prompt, estimate_tokens};
+use super::{AiService, AiSettings, SupportLinks, SupportMode, estimate_tokens, support};
 
 const STALE_STREAMING_MIN_SECS: i64 = 180;
 const STALE_STREAMING_GLOBAL_SECS: i64 = 900;
@@ -31,6 +31,7 @@ struct ChatContent<'a> {
 }
 
 struct PreparedChat {
+    support: Option<SupportLinks>,
     assistant_message_id: i64,
     reserved_tokens: i64,
     prompt_estimate: i64,
@@ -72,9 +73,7 @@ impl AiService {
                 .max(0),
             daily_request_quota,
             used_requests: used.2,
-            remaining_requests: i64::from(daily_request_quota)
-                .saturating_sub(used.2)
-                .max(0),
+            remaining_requests: i64::from(daily_request_quota).saturating_sub(used.2).max(0),
         })
     }
 
@@ -232,6 +231,7 @@ impl AiService {
             return Err(AppError::business(503, 50300, "AI 助手未开启"));
         }
 
+        let currency = self.settings.get_string("currency_symbol", "¥").await?;
         // Lock the target session row FIRST so concurrent requests (same or different
         // `client_request_id`) and session deletions serialize cleanly without 23505 races
         // or interleaved prompt history.
@@ -250,11 +250,14 @@ impl AiService {
         let provider_id = session
             .provider_id
             .ok_or_else(|| AppError::business(503, 50304, "该会话的供应商已删除，请新建会话"))?;
-        let provider = sqlx::query_as::<_, AiProvider>("SELECT * FROM v2_ai_provider WHERE id = $1")
-            .bind(provider_id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or_else(|| AppError::business(503, 50304, "该会话的供应商已删除，请新建会话"))?;
+        let provider =
+            sqlx::query_as::<_, AiProvider>("SELECT * FROM v2_ai_provider WHERE id = $1")
+                .bind(provider_id)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or_else(|| {
+                    AppError::business(503, 50304, "该会话的供应商已删除，请新建会话")
+                })?;
         if !provider.enabled {
             return Err(AppError::business(
                 503,
@@ -282,7 +285,8 @@ impl AiService {
         .fetch_optional(&mut *tx)
         .await?;
         if let Some(existing) = duplicate {
-            if existing.content != question {
+            if existing.content != question || existing.support_request.map(|r| r.0) != req.support
+            {
                 return Err(AppError::validation("该客户端请求 ID 已用于其他内容"));
             }
             let assistant = sqlx::query_as::<_, AiMessage>(
@@ -314,8 +318,21 @@ impl AiService {
         }
 
         let history = prompt_history_tx(&mut tx, req.session_id).await?;
-        let (prompt, context_truncated, reserved_tokens) =
-            build_prompt(&provider, &history, &question)?;
+        let support::Grounded {
+            messages: prompt,
+            truncated: context_truncated,
+            reserved: reserved_tokens,
+            links,
+        } = support::prepare(
+            &mut tx,
+            &provider,
+            &history,
+            &question,
+            req.support.clone().unwrap_or_default(),
+            &currency,
+            None,
+        )
+        .await?;
         let prompt_estimate = reserved_tokens.saturating_sub(i64::from(provider.max_output_tokens));
         let usage_date = Utc::now().date_naive();
 
@@ -364,22 +381,23 @@ impl AiService {
         let user_message = sqlx::query_as::<_, AiMessage>(
             r#"
             INSERT INTO v2_ai_message (
-                session_id, client_request_id, role, content, status, created_at, updated_at
-            ) VALUES ($1, $2, 'user', $3, 'completed', NOW(), NOW())
+                session_id, client_request_id, role, content, status, created_at, updated_at, support_request
+            ) VALUES ($1, $2, 'user', $3, 'completed', NOW(), NOW(), $4)
             RETURNING *
             "#,
         )
         .bind(req.session_id)
         .bind(req.client_request_id)
         .bind(&question)
+        .bind(req.support.as_ref().map(sqlx::types::Json))
         .fetch_one(&mut *tx)
         .await?;
         let assistant_id: i64 = sqlx::query_scalar(
             r#"
             INSERT INTO v2_ai_message (
                 session_id, reply_to_message_id, role, content, status, model,
-                reserved_tokens, context_truncated, created_at, updated_at
-            ) VALUES ($1, $2, 'assistant', '', 'streaming', $3, $4, $5, NOW(), NOW())
+                reserved_tokens, context_truncated, created_at, updated_at, support
+            ) VALUES ($1, $2, 'assistant', '', 'streaming', $3, $4, $5, NOW(), NOW(), $6)
             RETURNING id
             "#,
         )
@@ -388,6 +406,7 @@ impl AiService {
         .bind(&provider.model)
         .bind(reserved_tokens)
         .bind(context_truncated)
+        .bind(links.as_ref().map(sqlx::types::Json))
         .fetch_one(&mut *tx)
         .await?;
         let title: String = question.chars().take(40).collect();
@@ -405,7 +424,8 @@ impl AiService {
         .await?;
         tx.commit().await?;
 
-        let prepared = PreparedChat {
+        let mut prepared = PreparedChat {
+            support: links,
             assistant_message_id: assistant_id,
             reserved_tokens,
             prompt_estimate,
@@ -416,6 +436,39 @@ impl AiService {
         let service = self.clone();
         let reasoning_effort = req.reasoning_effort;
         tokio::spawn(async move {
+            // External work starts only after idempotency, rate and quota checks
+            // committed. No session/usage locks are held during the HTTP request.
+            let request = req.support.unwrap_or_default();
+            let mode = prepared.support.as_ref().map_or(request.mode, |l| l.mode);
+            let mut prompt = prompt;
+            if !matches!(mode, SupportMode::Chat | SupportMode::Plan)
+                && !tx_event.is_closed()
+                && let Some(vector) = service.query_vector(&question).await
+            {
+                let enhanced = async {
+                    let mut conn = service.db.acquire().await?;
+                    let grounded = support::prepare(
+                        &mut conn,
+                        &provider,
+                        &history,
+                        &question,
+                        request,
+                        &currency,
+                        Some(&vector),
+                    )
+                    .await?;
+                    drop(conn);
+                    service
+                        .replace_grounding(user_id, &settings, &mut prepared, grounded)
+                        .await
+                }
+                .await;
+                match enhanced {
+                    Ok(messages) => prompt = messages,
+                    Err(error) => tracing::warn!(error=%error,"Using original keyword prompt"),
+                }
+            }
+            drop(history);
             run_chat(
                 service,
                 user_id,
@@ -430,6 +483,58 @@ impl AiService {
             .await;
         });
         Ok(rx_event)
+    }
+
+    // Keep the stream, replayed citations and quota reservations in sync. If
+    // the extra context won't fit, rollback leaves the base prompt usable.
+    async fn replace_grounding(
+        &self,
+        user_id: i64,
+        settings: &AiSettings,
+        prepared: &mut PreparedChat,
+        next: support::Grounded,
+    ) -> AppResult<Vec<AiPromptMessage>> {
+        let delta = next.reserved - prepared.reserved_tokens;
+        let mut tx = self.db.begin().await?;
+        let result = sqlx::query(
+            "UPDATE v2_ai_message SET reserved_tokens=$2, context_truncated=$3,
+             support=$4,updated_at=now() WHERE id=$1 AND status='streaming'",
+        )
+        .bind(prepared.assistant_message_id)
+        .bind(next.reserved)
+        .bind(next.truncated)
+        .bind(next.links.as_ref().map(sqlx::types::Json))
+        .execute(&mut *tx)
+        .await?;
+        if result.rows_affected() != 1 {
+            return Err(AppError::validation("会话已结束"));
+        }
+        if delta != 0 {
+            for (scope, quota) in [
+                (format!("user:{user_id}"), settings.user_daily_token_quota),
+                ("global".into(), settings.global_daily_token_quota),
+            ] {
+                let updated = sqlx::query(
+                    "UPDATE v2_ai_usage_daily SET reserved_tokens=reserved_tokens+$3,updated_at=now()
+                     WHERE scope=$1 AND usage_date=$2 AND ($3<=0 OR used_tokens+reserved_tokens+$3<=$4)",
+                )
+                .bind(scope)
+                .bind(prepared.usage_date)
+                .bind(delta)
+                .bind(quota)
+                .execute(&mut *tx)
+                .await?;
+                if updated.rows_affected() != 1 {
+                    return Err(AppError::TooManyRequests("扩展检索所需额度不足".into()));
+                }
+            }
+        }
+        tx.commit().await?;
+        prepared.support = next.links;
+        prepared.reserved_tokens = next.reserved;
+        prepared.context_truncated = next.truncated;
+        prepared.prompt_estimate += delta;
+        Ok(next.messages)
     }
 
     pub async fn reap_stale_streaming(&self, stale_secs: i64) -> AppResult<u64> {
@@ -527,7 +632,9 @@ impl AiService {
     }
 
     pub async fn cleanup_expired(&self) -> AppResult<u64> {
-        let _ = self.reap_stale_streaming(STALE_STREAMING_GLOBAL_SECS).await?;
+        let _ = self
+            .reap_stale_streaming(STALE_STREAMING_GLOBAL_SECS)
+            .await?;
         let retention_days = self.get_settings().await?.retention_days;
         let mut deleted = 0_u64;
         for _ in 0..200 {
@@ -637,7 +744,14 @@ async fn reap_stale_streaming_tx(
         .execute(&mut **tx)
         .await?;
         if updated.rows_affected() == 1 {
-            settle_usage(tx, &format!("user:{user_id}"), usage_date, reserved_tokens, 0).await?;
+            settle_usage(
+                tx,
+                &format!("user:{user_id}"),
+                usage_date,
+                reserved_tokens,
+                0,
+            )
+            .await?;
             settle_usage(tx, "global", usage_date, reserved_tokens, 0).await?;
             reaped = reaped.saturating_add(1);
         }
@@ -645,7 +759,7 @@ async fn reap_stale_streaming_tx(
     Ok(reaped)
 }
 
-async fn reserve_usage(
+pub(super) async fn reserve_usage(
     tx: &mut Transaction<'_, Postgres>,
     scope: &str,
     date: NaiveDate,
@@ -696,7 +810,7 @@ async fn reserve_usage(
     Ok(())
 }
 
-async fn settle_usage(
+pub(super) async fn settle_usage(
     tx: &mut Transaction<'_, Postgres>,
     scope: &str,
     date: NaiveDate,
@@ -738,10 +852,7 @@ fn replay_message(message: AiMessage) -> AppResult<mpsc::Receiver<AiStreamEvent>
         prompt_tokens: message.prompt_tokens.unwrap_or(0),
         completion_tokens: message.completion_tokens.unwrap_or(0),
     };
-    if let Some(reasoning) = message
-        .reasoning_content
-        .filter(|text| !text.is_empty())
-    {
+    if let Some(reasoning) = message.reasoning_content.filter(|text| !text.is_empty()) {
         tx.try_send(AiStreamEvent::Thinking {
             message_id: message.id,
             content: reasoning,
@@ -756,6 +867,7 @@ fn replay_message(message: AiMessage) -> AppResult<mpsc::Receiver<AiStreamEvent>
         .map_err(|err| AppError::Internal(anyhow::anyhow!(err)))?;
     }
     tx.try_send(AiStreamEvent::Done {
+        support: message.support.map(|s| s.0),
         message_id: message.id,
         usage,
         usage_estimated: message.usage_estimated,
@@ -878,6 +990,7 @@ async fn run_chat(
                         ).await {
                             Ok(done) => {
                                 let _ = tx.send(AiStreamEvent::Done {
+                                    support: prepared.support.clone(),
                                     message_id: prepared.assistant_message_id,
                                     usage: done.usage,
                                     usage_estimated: done.usage_estimated,
@@ -935,7 +1048,10 @@ async fn finish_error(
         .finalize_chat(
             user_id,
             prepared,
-            ChatContent { text: &content, reasoning: reasoning_content },
+            ChatContent {
+                text: &content,
+                reasoning: reasoning_content,
+            },
             "failed",
             Some(&code),
             None,

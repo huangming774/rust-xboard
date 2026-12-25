@@ -153,7 +153,7 @@ fn upstream_protocol_error() -> AppError {
     AppError::business(502, 50210, "AI 供应商返回了无法解析的流式数据")
 }
 
-fn upstream_http_error(status: reqwest::StatusCode) -> AppError {
+pub(super) fn upstream_http_error(status: reqwest::StatusCode) -> AppError {
     if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
         AppError::TooManyRequests("AI 供应商已限流，请稍后重试".into())
     } else if status.is_server_error() {

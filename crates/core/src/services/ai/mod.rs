@@ -1,9 +1,18 @@
 mod chat;
+mod support_types;
+mod support;
+mod automation;
+mod briefs;
+mod triage;
+pub use support_types::*;
 mod context;
 mod crypto;
 mod openai;
 mod provider;
+mod rag;
 mod types;
+
+pub use rag::{RagProbe, RagSettings, RagStatus};
 
 pub use context::{AI_SYSTEM_PROMPT, build_prompt, estimate_tokens};
 pub use crypto::AiCrypto;

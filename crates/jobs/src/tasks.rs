@@ -634,6 +634,7 @@ impl JobMaintenanceStore for PgRedisJobMaintenanceStore {
 /// Orchestrator for all 10 scheduled jobs mirroring `app/Console/Kernel.php` + `CheckServer.php`.
 #[derive(Clone)]
 pub struct ScheduledTasks {
+    support: Option<xboard_core::services::ai::AiService>,
     lock: Arc<dyn DistributedLock>,
     store: Arc<dyn JobMaintenanceStore>,
     settings: SettingService,
@@ -662,6 +663,7 @@ impl ScheduledTasks {
         metrics: Arc<JobMetricsRegistry>,
     ) -> Self {
         Self {
+            support: None,
             lock,
             store,
             settings,
@@ -674,6 +676,30 @@ impl ScheduledTasks {
             metrics,
             dispatcher: Arc::new(std::sync::RwLock::new(None)),
         }
+    }
+
+    pub fn with_support(mut self, service: xboard_core::services::ai::AiService) -> Self {
+        self.support = Some(service);
+        self
+    }
+
+    pub async fn run_support(&self, now: DateTime<Utc>) -> AppResult<Option<()>> {
+        run_with_lock(&self.lock, "lock:job:ai_support", 660, || async {
+            if let Some(ai) = &self.support {
+                ai.support_tick(now).await?;
+            }
+            Ok(())
+        }).await
+    }
+
+    pub async fn run_rag(&self) -> AppResult<Option<()>> {
+        run_with_lock(&self.lock, "lock:job:ai_rag", 360, || async {
+            if let Some(ai) = &self.support {
+                ai.rag_tick().await?;
+            }
+            Ok(())
+        })
+        .await
     }
 
     /// Attaches a durable `JobDispatcher` so scheduled reminders enqueue into `v2_async_job`

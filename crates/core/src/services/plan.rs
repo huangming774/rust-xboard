@@ -154,6 +154,63 @@ impl PgPlanStore {
     }
 }
 
+
+/// Shared by the public plan list and the support assistant, including pending reservations.
+pub(super) async fn sellable_catalog(conn: &mut sqlx::PgConnection) -> AppResult<Vec<PlanWithActiveCount>> {
+    let plans: Vec<Plan> = sqlx::query_as(
+        r#"
+        SELECT * FROM v2_plan
+        WHERE show = TRUE AND sell = TRUE
+        ORDER BY sort ASC NULLS LAST, id ASC
+        "#,
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+
+    if plans.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let counts: Vec<(i64, i64)> = sqlx::query_as(
+        r#"
+        WITH active AS (
+            SELECT plan_id, COUNT(*)::bigint AS cnt
+            FROM v2_user
+            WHERE plan_id IS NOT NULL
+              AND (expired_at IS NULL OR expired_at >= NOW())
+            GROUP BY plan_id
+        ),
+        reserved AS (
+            SELECT o.plan_id, COUNT(DISTINCT o.user_id)::bigint AS cnt
+            FROM v2_order o
+            WHERE o.status IN (0, 1)
+              AND NOT EXISTS (
+                  SELECT 1 FROM v2_user u
+                  WHERE u.id = o.user_id
+                    AND u.plan_id = o.plan_id
+                    AND (u.expired_at IS NULL OR u.expired_at >= NOW())
+              )
+            GROUP BY o.plan_id
+        )
+        SELECT COALESCE(a.plan_id, r.plan_id) AS plan_id,
+               (COALESCE(a.cnt, 0) + COALESCE(r.cnt, 0))::bigint AS total_cnt
+        FROM active a
+        FULL OUTER JOIN reserved r ON r.plan_id = a.plan_id
+        "#,
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let count_map: std::collections::HashMap<i64, i64> = counts.into_iter().collect();
+    Ok(plans
+        .into_iter()
+        .map(|plan| {
+            let active_users = count_map.get(&plan.id).copied().unwrap_or(0);
+            PlanWithActiveCount { plan, active_users }
+        })
+        .collect())
+}
+
 impl PlanStore for PgPlanStore {
     fn find_user_by_id(&self, user_id: i64) -> BoxFuture<'_, AppResult<Option<User>>> {
         Box::pin(async move {
@@ -210,58 +267,8 @@ impl PlanStore for PgPlanStore {
 
     fn list_visible_sellable_plans(&self) -> BoxFuture<'_, AppResult<Vec<PlanWithActiveCount>>> {
         Box::pin(async move {
-            let plans: Vec<Plan> = sqlx::query_as(
-                r#"
-                SELECT * FROM v2_plan
-                WHERE show = TRUE AND sell = TRUE
-                ORDER BY sort ASC NULLS LAST, id ASC
-                "#,
-            )
-            .fetch_all(&self.db)
-            .await?;
-
-            if plans.is_empty() {
-                return Ok(Vec::new());
-            }
-
-            let counts: Vec<(i64, i64)> = sqlx::query_as(
-                r#"
-                WITH active AS (
-                    SELECT plan_id, COUNT(*)::bigint AS cnt
-                    FROM v2_user
-                    WHERE plan_id IS NOT NULL
-                      AND (expired_at IS NULL OR expired_at >= NOW())
-                    GROUP BY plan_id
-                ),
-                reserved AS (
-                    SELECT o.plan_id, COUNT(DISTINCT o.user_id)::bigint AS cnt
-                    FROM v2_order o
-                    WHERE o.status IN (0, 1)
-                      AND NOT EXISTS (
-                          SELECT 1 FROM v2_user u
-                          WHERE u.id = o.user_id
-                            AND u.plan_id = o.plan_id
-                            AND (u.expired_at IS NULL OR u.expired_at >= NOW())
-                      )
-                    GROUP BY o.plan_id
-                )
-                SELECT COALESCE(a.plan_id, r.plan_id) AS plan_id,
-                       (COALESCE(a.cnt, 0) + COALESCE(r.cnt, 0))::bigint AS total_cnt
-                FROM active a
-                FULL OUTER JOIN reserved r ON r.plan_id = a.plan_id
-                "#,
-            )
-            .fetch_all(&self.db)
-            .await?;
-
-            let count_map: std::collections::HashMap<i64, i64> = counts.into_iter().collect();
-            Ok(plans
-                .into_iter()
-                .map(|plan| {
-                    let active_users = count_map.get(&plan.id).copied().unwrap_or(0);
-                    PlanWithActiveCount { plan, active_users }
-                })
-                .collect())
+            let mut conn = self.db.acquire().await?;
+            sellable_catalog(&mut conn).await
         })
     }
 }

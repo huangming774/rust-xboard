@@ -20,6 +20,7 @@ pub struct AiService {
     pub(crate) crypto: Option<AiCrypto>,
     pub(crate) http: reqwest::Client,
     pub(crate) stream_limit: Arc<Semaphore>,
+    pub(super) embedding_limit: Arc<Semaphore>,
 }
 
 impl AiService {
@@ -40,6 +41,7 @@ impl AiService {
             crypto,
             http,
             stream_limit: Arc::new(Semaphore::new(max_concurrent_streams.clamp(1, 64))),
+            embedding_limit: Arc::new(Semaphore::new(max_concurrent_streams.clamp(2, 8))),
         })
     }
 
@@ -272,6 +274,8 @@ impl AiService {
     pub async fn get_settings(&self) -> AppResult<AiSettings> {
         let defaults = AiSettings::default();
         Ok(AiSettings {
+            auto_ticket_drafts: self.settings.get_bool("ai_auto_ticket_drafts",false).await?,
+            auto_digest_analysis: self.settings.get_bool("ai_auto_digest_analysis",false).await?,
             enabled: self
                 .settings
                 .get_bool("ai_enable", defaults.enabled)
@@ -319,6 +323,8 @@ impl AiService {
         }
         let values = HashMap::from([
             ("ai_enable".into(), json!(settings.enabled)),
+            ("ai_auto_ticket_drafts".into(), json!(settings.auto_ticket_drafts)),
+            ("ai_auto_digest_analysis".into(), json!(settings.auto_digest_analysis)),
             (
                 "ai_user_daily_token_quota".into(),
                 json!(settings.user_daily_token_quota),
