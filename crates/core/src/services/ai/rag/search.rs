@@ -7,7 +7,7 @@ use crate::services::ai::{
 use sqlx::{FromRow, PgConnection, Postgres, QueryBuilder};
 
 pub(in crate::services::ai) struct QueryVector {
-    generation: i64,
+    pub(in crate::services::ai) generation: i64,
     values: Vec<f32>,
 }
 
@@ -17,10 +17,15 @@ struct Neighbor {
     title: String,
     category: String,
     excerpt: String,
+    similarity: f64,
 }
 
 impl AiService {
-    async fn try_query_vector(&self, question: &str) -> AppResult<Option<QueryVector>> {
+    pub(in crate::services::ai) async fn try_query_vector(
+        &self,
+        question: &str,
+        charged: &mut i64,
+    ) -> AppResult<Option<QueryVector>> {
         let Some(model) = self.active_embedding(true).await? else {
             return Ok(None);
         };
@@ -28,7 +33,7 @@ impl AiService {
         if text.is_empty() {
             return Ok(None);
         }
-        let vectors = self.embed(&model, &[text], None).await?;
+        let vectors = self.embed_metered(&model, &[text], None, charged).await?;
         Ok(vectors.into_iter().next().map(|values| QueryVector {
             generation: model.generation,
             values,
@@ -39,7 +44,7 @@ impl AiService {
         &self,
         question: &str,
     ) -> Option<QueryVector> {
-        match self.try_query_vector(question).await {
+        match self.try_query_vector(question, &mut 0).await {
             Ok(result) => result,
             Err(error) => {
                 tracing::warn!(error=%error,"Embedding unavailable, continuing with keyword search");
@@ -54,7 +59,7 @@ pub(in crate::services::ai) async fn neighbors(
     query: &QueryVector,
     lang: &str,
     device: Option<&str>,
-) -> AppResult<Vec<(ArticleSource, String)>> {
+) -> AppResult<Vec<(ArticleSource, String, f64)>> {
     // This integer comes from the length of a verified Vec, never from SQL
     // input. A literal dimension is needed for the partial HNSW index.
     let dim = query.values.len();
@@ -69,7 +74,7 @@ pub(in crate::services::ai) async fn neighbors(
          ORDER BY distance LIMIT 40)"
         ))
         .push(
-            " SELECT k.id,k.title,k.category,n.excerpt FROM nearest n
+            " SELECT k.id,k.title,k.category,n.excerpt,1-n.distance AS similarity FROM nearest n
              JOIN v2_knowledge k ON k.id=n.article_id
              JOIN v2_ai_rag_config r ON r.enabled AND r.generation=",
         )
@@ -94,6 +99,7 @@ pub(in crate::services::ai) async fn neighbors(
                 title: public_text(&hit.title),
             },
             hit.excerpt,
+            hit.similarity,
         ));
     }
     Ok(result)

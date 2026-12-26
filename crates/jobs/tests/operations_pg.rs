@@ -116,21 +116,22 @@ async fn operations_and_pricing(db: PgPool) -> anyhow::Result<()> {
     .await?;
     assert_eq!(archived.nodes[0].bytes, 150);
     assert_eq!(insights::traffic_trend(&db, 1).await?[0].upload, 70);
+    configure_telegram(&db).await?;
     let registry = NodeRegistry::new();
-    assert_eq!(observe(&db, &registry, now, true).await?, 1);
-    assert_eq!(observe(&db, &registry, now, true).await?, 0);
+    assert_eq!(observe(&db, &registry, now).await?, 1);
+    assert_eq!(observe(&db, &registry, now).await?, 0);
     sqlx::query("INSERT INTO v2_server_runtime_state(server_id,last_check_at) VALUES(1,$1)")
         .bind(now.timestamp() + 300)
         .execute(&db)
         .await?;
     assert_eq!(
-        observe(&db, &registry, now + Duration::minutes(5), true).await?,
+        observe(&db, &registry, now + Duration::minutes(5)).await?,
         1
     );
     sqlx::query("UPDATE v2_async_job SET status=3 WHERE id=1")
         .execute(&db)
         .await?;
-    let details = monitor(&db, &registry, true, 7, 1).await?;
+    let details = monitor(&db, &registry, 7, 1).await?;
     assert_eq!(details.incidents.len(), 1);
     assert!(details.incidents[0].closed_at.is_some());
     assert_eq!(details.availability[0].samples, 2);
@@ -143,7 +144,7 @@ async fn operations_and_pricing(db: PgPool) -> anyhow::Result<()> {
         .bind(latest.timestamp())
         .execute(&db)
         .await?;
-    observe(&db, &registry, latest, false).await?;
+    observe(&db, &registry, latest).await?;
     let next = latest + Duration::minutes(5);
     sqlx::query("UPDATE v2_server_runtime_state SET last_push_at=$1")
         .bind(next.timestamp())
@@ -152,7 +153,7 @@ async fn operations_and_pricing(db: PgPool) -> anyhow::Result<()> {
     sqlx::query("UPDATE v2_server SET u=3000,d=6000")
         .execute(&db)
         .await?;
-    observe(&db, &registry, next, false).await?;
+    observe(&db, &registry, next).await?;
     let nodes =
         xboard_core::services::monitoring::live_nodes(&db, &registry, next.timestamp()).await?;
     assert!(nodes[0].averaged);
@@ -164,7 +165,7 @@ async fn operations_and_pricing(db: PgPool) -> anyhow::Result<()> {
         .bind(next.timestamp() + 300)
         .execute(&db)
         .await?;
-    observe(&db, &registry, next + Duration::minutes(5), false).await?;
+    observe(&db, &registry, next + Duration::minutes(5)).await?;
     let nodes =
         xboard_core::services::monitoring::live_nodes(&db, &registry, next.timestamp() + 300)
             .await?;
@@ -175,6 +176,7 @@ async fn operations_and_pricing(db: PgPool) -> anyhow::Result<()> {
 #[sqlx::test(migrations = "../../migrations")]
 #[ignore = "requires PostgreSQL with CREATE DATABASE"]
 async fn resource_alerts_use_hysteresis_and_queue_once(db: PgPool) -> anyhow::Result<()> {
+    configure_telegram(&db).await?;
     let registry = NodeRegistry::new();
     let now = Utc::now();
     sqlx::raw_sql("INSERT INTO v2_server(type,name,host,port,server_port) VALUES ('test','CPU','localhost','1234',1234);
@@ -192,7 +194,7 @@ async fn resource_alerts_use_hysteresis_and_queue_once(db: PgPool) -> anyhow::Re
         .bind(value)
         .execute(&db)
         .await?;
-        assert_eq!(observe(&db, &registry, stamp, true).await?, *transitions);
+        assert_eq!(observe(&db, &registry, stamp).await?, *transitions);
     }
     let jobs: Vec<sqlx::types::Json<xboard_jobs::queue::AsyncJob>> = sqlx::query_scalar(
         "SELECT payload FROM v2_async_job WHERE queue_name='send_telegram' ORDER BY id",
@@ -372,5 +374,240 @@ async fn admin_open_records_subscription_extension_for_insights_and_kv_is_atomic
     }
     assert_eq!(winners, 1);
 
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "requires PostgreSQL with CREATE DATABASE"]
+async fn alert_receipts_and_idempotent_retries(db: PgPool) -> anyhow::Result<()> {
+    use uuid::Uuid;
+    use xboard_core::services::monitoring::deliveries;
+    use xboard_jobs::alerts::{Delivery, request_test, retry_delivery};
+    let key = Uuid::new_v4();
+    assert!(request_test(&db, 1, key, Delivery::Telegram).await.is_err());
+    configure_telegram(&db).await?;
+    let (a, b) = tokio::join!(
+        request_test(&db, 1, key, Delivery::Telegram),
+        request_test(&db, 1, key, Delivery::Telegram)
+    );
+    let id = a?.id;
+    assert_eq!(id, b?.id);
+    assert!(request_test(&db, 1, key, Delivery::Webhook).await.is_err());
+    assert!(
+        request_test(&db, 1, Uuid::new_v4(), Delivery::Telegram)
+            .await
+            .is_err()
+    );
+    assert_eq!(deliveries::recent_tests(&db, None).await?.len(), 1);
+    sqlx::raw_sql(
+        "UPDATE v2_async_job SET status=1,attempts=1,locked_at=now(),lease_token=gen_random_uuid();
+        UPDATE v2_async_job SET status=0,last_error='private details';",
+    )
+    .execute(&db)
+    .await?;
+    let d = deliveries::find(&db, id).await?;
+    assert_eq!(d.status, "retry_wait");
+    assert_eq!(d.error_code.as_deref(), Some("delivery_failed"));
+    assert!(!d.retryable);
+    sqlx::raw_sql(
+        "UPDATE v2_async_job SET status=1,attempts=2;
+        UPDATE v2_async_job SET status=2,alert_success=1,alert_targets=2;
+        UPDATE v2_ops_alert_request SET created_at=now()-interval '61 seconds';",
+    )
+    .execute(&db)
+    .await?;
+    let d = deliveries::find(&db, id).await?;
+    assert_eq!(d.status, "partial");
+    assert!(d.retryable && d.sent_at.is_some() && d.attempts == 2);
+    let retry = Uuid::new_v4();
+    let (a, b) = tokio::join!(
+        retry_delivery(&db, 1, retry, id),
+        retry_delivery(&db, 1, retry, id)
+    );
+    assert_eq!(a?.status, "queued");
+    assert_eq!(b?.id, id);
+    assert!(retry_delivery(&db, 2, Uuid::new_v4(), id).await.is_err());
+    sqlx::raw_sql(
+        "UPDATE v2_async_job SET status=1;
+        UPDATE v2_async_job SET status=3,last_error='telegram_failed';
+        DELETE FROM v2_async_job;
+        UPDATE v2_ops_alert_request SET created_at=now()-interval '61 seconds';",
+    )
+    .execute(&db)
+    .await?;
+    assert_eq!(
+        retry_delivery(&db, 1, Uuid::new_v4(), id).await?.attempts,
+        3
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM v2_async_job")
+            .fetch_one(&db)
+            .await?,
+        1
+    );
+    sqlx::raw_sql("UPDATE v2_async_job SET status=1; UPDATE v2_async_job SET status=2,alert_success=2,alert_targets=2;").execute(&db).await?;
+    let sent = deliveries::find(&db, id).await?;
+    assert_eq!(sent.status, "sent");
+    assert_eq!(sent.attempts, 4);
+    assert!(!sent.retryable);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "requires PostgreSQL with CREATE DATABASE"]
+async fn incident_history_uses_the_binding_at_observation_time(db: PgPool) -> anyhow::Result<()> {
+    use xboard_core::services::monitoring::{deliveries, timeline};
+    configure_telegram(&db).await?;
+    let registry = NodeRegistry::new();
+    let start = chrono::DateTime::from_timestamp(
+        (Utc::now() - Duration::days(3)).timestamp() / 300 * 300,
+        0,
+    )
+    .unwrap();
+    sqlx::raw_sql("INSERT INTO v2_server_machine(name,token) VALUES('old','a'),('new','b');
+        INSERT INTO v2_server(type,name,host,port,server_port,machine_id) VALUES ('test','CPU','localhost','1234',1234,1);
+        INSERT INTO v2_server_runtime_state(server_id) VALUES(1);").execute(&db).await?;
+    for i in 0..3 {
+        let stamp = start + Duration::minutes(i * 5);
+        if i == 2 {
+            sqlx::query("UPDATE v2_server SET machine_id=2")
+                .execute(&db)
+                .await?;
+        }
+        sqlx::query(
+            "UPDATE v2_server_runtime_state SET last_check_at=$1,last_push_at=$1,
+            load_status=jsonb_build_object('updated_at',$1::bigint,'cpu',$2::integer)",
+        )
+        .bind(stamp.timestamp())
+        .bind(if i == 0 { 94 } else { 51 })
+        .execute(&db)
+        .await?;
+        observe(&db, &registry, stamp).await?;
+    }
+    sqlx::query("INSERT INTO v2_server_machine_load_history(machine_id,recorded_at,cpu_bps,mem_used,mem_total,net_in_speed)
+        VALUES (1,$1,8200,10,20,0),(1,$1,9300,10,20,20),(2,$1,1000,0,0,300),(2,$2,5000,0,0,300),(1,$2,7500,0,0,400)")
+        .bind(start+Duration::minutes(1)).bind(start+Duration::minutes(6)).execute(&db).await?;
+    sqlx::query("INSERT INTO v2_server_machine_load_history(machine_id,recorded_at,cpu_bps,cpu_units_per_percent)
+        VALUES (1,$1,425000,10000),(1,$2,5000,10000),(1,$3,4250,100)")
+        .bind(start + Duration::minutes(2))
+        .bind(start + Duration::minutes(3))
+        .bind(start + Duration::minutes(4))
+        .execute(&db).await?;
+    let receipts = deliveries::for_incident(&db, 1).await?;
+    assert_eq!(receipts.len(), 6);
+    assert_eq!(
+        receipts
+            .iter()
+            .filter(|d| d.channel == "telegram" && d.status == "queued")
+            .count(),
+        2
+    );
+    let t = timeline::load(&db, 1, Default::default()).await?;
+    let sample = |n| {
+        t.samples
+            .iter()
+            .find(|s| s.at == start + Duration::minutes(n))
+            .unwrap()
+    };
+    assert_eq!(sample(0).cpu, Some(94.0));
+    assert_eq!(sample(1).cpu, Some(93.0));
+    assert_eq!(sample(1).rx, Some(10.0));
+    assert_eq!(sample(1).memory, Some(50.0));
+    assert_eq!(sample(1).disk, None);
+    assert_eq!(sample(2).cpu, Some(42.5));
+    assert_eq!(sample(3).cpu, Some(0.5));
+    assert_eq!(sample(4).cpu, sample(2).cpu);
+    assert_eq!(sample(5).rx, Some(0.0));
+    assert!(sample(5).averaged);
+    assert_eq!(sample(6).cpu, None);
+    assert_eq!(sample(10).source.as_deref(), Some("node"));
+    assert!(t.observations.iter().any(|o| o.machine_id == Some(2)));
+    let q = timeline::TimelineQuery {
+        start: Some(start),
+        end: Some(start + Duration::hours(25)),
+    };
+    assert!(timeline::load(&db, 1, q).await.is_err());
+    Ok(())
+}
+
+async fn configure_telegram(db: &PgPool) -> anyhow::Result<()> {
+    sqlx::raw_sql("INSERT INTO v2_settings(name,value) VALUES('telegram_bot_token','example') ON CONFLICT(name) DO UPDATE SET value='example';
+        INSERT INTO v2_user(email,password,uuid,token,is_admin,telegram_id) VALUES('admin@example.test','unused',gen_random_uuid(),'test',true,123);")
+        .execute(db).await?;
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "requires PostgreSQL with CREATE DATABASE"]
+async fn retry_affects_one_event_and_rejects_a_stale_worker(db: PgPool) -> anyhow::Result<()> {
+    use uuid::Uuid;
+    use xboard_core::services::monitoring::deliveries;
+    use xboard_jobs::alerts::retry_delivery;
+
+    configure_telegram(&db).await?;
+    sqlx::raw_sql(
+        "INSERT INTO v2_server(type,name,host,port,server_port,created_at)
+         VALUES('test','old','localhost','1234',1234,now()-interval '1 day');",
+    )
+    .execute(&db)
+    .await?;
+    let now = Utc::now();
+    let registry = NodeRegistry::new();
+    observe(&db, &registry, now).await?;
+    let rows = deliveries::for_incident(&db, 1).await?;
+    let id = rows.iter().find(|r| r.channel == "telegram").unwrap().id;
+    let lease = Uuid::new_v4();
+    let job: i64 = sqlx::query_scalar(
+        "UPDATE v2_async_job SET status=1,attempts=1,locked_at=now(),lease_token=$2
+          WHERE id=(SELECT job_id FROM v2_ops_alert_delivery WHERE id=$1) RETURNING id",
+    )
+    .bind(id)
+    .bind(lease)
+    .fetch_one(&db)
+    .await?;
+    sqlx::query(
+        "UPDATE v2_async_job SET status=3,last_error='Job lease expired after maximum attempts',
+         lease_token=NULL WHERE id=$1",
+    )
+    .bind(job)
+    .execute(&db)
+    .await?;
+    let failure = deliveries::find(&db, id).await?;
+    assert_eq!(failure.error_code.as_deref(), Some("delivery_unknown"));
+    let (a, b) = tokio::join!(
+        retry_delivery(&db, 1, Uuid::new_v4(), id),
+        retry_delivery(&db, 2, Uuid::new_v4(), id)
+    );
+    assert_ne!(a.is_ok(), b.is_ok());
+    let stale =
+        sqlx::query("UPDATE v2_async_job SET status=2 WHERE id=$1 AND status=1 AND lease_token=$2")
+            .bind(job)
+            .bind(lease)
+            .execute(&db)
+            .await?;
+    assert_eq!(stale.rows_affected(), 0);
+    let receipt = deliveries::find(&db, id).await?;
+    assert_eq!(receipt.status, "queued");
+    assert_eq!(receipt.attempts, 1);
+    assert!(receipt.sent_at.is_none());
+
+    // Corrupt payloads cannot be retried, even if the original job is later removed.
+    sqlx::query("UPDATE v2_async_job SET status=3,last_error='Corrupted payload' WHERE id=$1")
+        .bind(job)
+        .execute(&db)
+        .await?;
+    sqlx::query("DELETE FROM v2_async_job WHERE id=$1")
+        .bind(job)
+        .execute(&db)
+        .await?;
+    assert!(!deliveries::find(&db, id).await?.retryable);
+    assert!(retry_delivery(&db, 1, Uuid::new_v4(), id).await.is_err());
+    sqlx::query("UPDATE v2_server SET enabled=false")
+        .execute(&db)
+        .await?;
+    observe(&db, &registry, now + Duration::minutes(5)).await?;
+    let receipts = deliveries::for_incident(&db, 1).await?;
+    assert_eq!(receipts.len(), 3);
+    assert!(receipts.iter().all(|r| r.event == "opened"));
     Ok(())
 }

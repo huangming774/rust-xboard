@@ -544,3 +544,132 @@ async fn rag_discards_late_writes_and_retries_failed_batches(db: PgPool) -> anyh
     assert_eq!(ai.rag_status().await?.chunks, 0);
     Ok(())
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "requires PostgreSQL with pgvector"]
+async fn debug_uses_public_evidence_and_reports_fallbacks(db: PgPool) -> anyhow::Result<()> {
+    use xboard_core::services::ai::{RagDebugRequest, RetrievalMode};
+    let (ai, mut calls) = fixture(&db).await?;
+    let request = |q: &str, mode| RagDebugRequest {
+        question: q.into(),
+        language: "zh-CN".into(),
+        device: Some("Android".into()),
+        mode,
+    };
+    let debug = |q: &str| ai.debug_retrieval(request(q, RetrievalMode::Hybrid));
+    assert!(debug("  ").await.is_err());
+    assert_eq!(
+        debug("导入订阅").await?.fallback_reason.as_deref(),
+        Some("disabled")
+    );
+    enable_vector(&db, &ai).await?;
+    assert_eq!(
+        debug("导入订阅").await?.fallback_reason.as_deref(),
+        Some("index_empty")
+    );
+    ai.rag_tick().await?;
+    while calls.try_recv().is_ok() {}
+    let result = ai
+        .debug_retrieval(request("Android 导入订阅", RetrievalMode::Keyword))
+        .await?;
+    assert_eq!(result.hits.len(), 1);
+    assert_eq!(result.embedding_tokens_estimated, 0);
+    assert!(calls.try_recv().is_err());
+    let result = debug("Android 导入订阅 连接超时").await?;
+    assert_eq!(result.actual_mode, RetrievalMode::Hybrid);
+    assert_eq!(result.candidates.len(), 1);
+    let c = &result.candidates[0];
+    assert_eq!((c.keyword_rank, c.vector_rank), (Some(1), Some(1)));
+    assert!((c.score - 2.0 / 61.0).abs() < 1e-9 && c.selected);
+    assert!(result.embedding_tokens_estimated > 0);
+    assert!(result.hits[0].excerpt.contains("打开客户端"));
+    let text = serde_json::to_string(&result)?;
+    for secret in [
+        "access-restricted",
+        "hidden-article",
+        "wrong-device",
+        "subscribeUrl",
+    ] {
+        assert!(!text.contains(secret));
+    }
+    assert!(calls.try_recv()?.contains("test-embedding"));
+    assert!(calls.try_recv().is_err());
+    let failed = debug("Android 导入订阅 故障模拟").await?;
+    assert_eq!(failed.fallback_reason.as_deref(), Some("invalid_vector"));
+    assert_eq!(failed.hits[0].source, "keyword");
+    ai.save_rag(&RagSettings {
+        daily_token_quota: 1,
+        ..rag_config()
+    })
+    .await?;
+    while calls.try_recv().is_ok() {}
+    assert_eq!(
+        debug("Android 导入订阅").await?.fallback_reason.as_deref(),
+        Some("quota_exhausted")
+    );
+    assert!(calls.try_recv().is_err());
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "requires PostgreSQL with pgvector and loopback model"]
+async fn debug_ranking_index_change_and_timeout_do_not_create_chat(
+    db: PgPool,
+) -> anyhow::Result<()> {
+    use xboard_core::services::ai::{RagDebugRequest, RetrievalMode};
+    let gate = std::sync::Arc::new(tokio::sync::Notify::new());
+    let (ai, mut calls) = fixture_with_gate(&db, Some(gate.clone())).await?;
+    sqlx::query(
+        "INSERT INTO v2_knowledge(language,category,title,body,show)
+        VALUES('en-US','Help','Connection help','打开客户端。Open the client.',true)",
+    )
+    .execute(&db)
+    .await?;
+    enable_vector(&db, &ai).await?;
+    ai.rag_tick().await?;
+    let debug = |q: &str| {
+        ai.debug_retrieval(RagDebugRequest {
+            question: q.into(),
+            language: "en-US".into(),
+            device: Some("Android".into()),
+            mode: RetrievalMode::Hybrid,
+        })
+    };
+    let merged = debug("Android 导入订阅 连接超时").await?;
+    let best = merged.candidates.iter().find(|c| c.id == 1).unwrap();
+    assert_eq!((best.keyword_rank, best.vector_rank), (Some(1), Some(2)));
+    assert!((best.score - (1.0 / 61.0 + 1.0 / 62.0)).abs() < 1e-9);
+    assert!(
+        merged
+            .candidates
+            .iter()
+            .any(|c| c.id == 4 && c.vector_rank == Some(1))
+    );
+    while calls.try_recv().is_ok() {}
+    let rebuilding = async {
+        let req = tokio::time::timeout(std::time::Duration::from_secs(3), calls.recv()).await?;
+        assert!(req.unwrap().contains("索引中撤下"));
+        ai.rebuild_rag().await?;
+        gate.notify_one();
+        Ok::<_, anyhow::Error>(())
+    };
+    let (old, rebuilt) = tokio::join!(debug("Android 导入订阅 连接超时 索引中撤下"), rebuilding);
+    rebuilt?;
+    let old = old?;
+    assert_eq!(old.fallback_reason.as_deref(), Some("config_changed"));
+    assert!(old.candidates.iter().all(|c| c.vector_rank.is_none()));
+    ai.rag_tick().await?;
+    let slow = debug("Android 导入订阅 索引中撤下").await?;
+    gate.notify_one();
+    assert_eq!(slow.fallback_reason.as_deref(), Some("timeout"));
+    assert_eq!(slow.actual_mode, RetrievalMode::Keyword);
+    assert_eq!(slow.hits[0].id, 1);
+    let totals: (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM v2_ai_session),(SELECT count(*) FROM v2_ai_message),
+            (SELECT count(*) FROM v2_ticket),(SELECT count(*) FROM v2_ticket_message)",
+    )
+    .fetch_one(&db)
+    .await?;
+    assert_eq!(totals, (0, 0, 2, 2));
+    Ok(())
+}

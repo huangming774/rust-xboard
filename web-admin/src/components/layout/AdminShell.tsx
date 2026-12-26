@@ -148,7 +148,8 @@ function AdminShellFrame() {
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const activeRoute = useRouterState({ select: (state) => state.matches.at(-1)?.fullPath });
-  const { isMobile, setOpenMobile } = useSidebar();
+  const { state, isMobile, setOpenMobile } = useSidebar();
+  const compact = !isMobile && state === 'collapsed';
 
   const overrideQuery = useQuery({
     queryKey: ['admin', 'stat-override'],
@@ -186,9 +187,9 @@ function AdminShellFrame() {
     <>
       <Sidebar aria-label="管理后台导航" collapsible="icon">
         <SidebarHeader>
-          <div className="flex items-center gap-3 px-2 py-1.5">
+          <div className={compact ? 'py-1.5' : 'flex items-center gap-3 px-2 py-1.5'}>
             <AdminLogo />
-            <span className="truncate font-[var(--font-display)] text-sm font-bold leading-tight group-data-[collapsible=icon]:hidden">
+            <span className={compact ? 'sr-only' : 'truncate font-[var(--font-display)] text-sm font-bold leading-tight'}>
               Xboard Admin
             </span>
           </div>
@@ -196,7 +197,7 @@ function AdminShellFrame() {
 
         <SidebarContent>
           {NAV_GROUPS.map((group, index) => (
-            <SidebarGroup key={group.label}>
+            <SidebarGroup key={group.label} className={compact ? 'w-8.5' : undefined}>
               {index > 0 && <SidebarSeparator />}
               <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
               <SidebarGroupContent>
@@ -235,11 +236,17 @@ function AdminShellFrame() {
           <SidebarMenu>
             {session?.email && (
               <SidebarMenuItem>
-                <Glass variant="regular" className="flex items-center gap-2.5 rounded-xl px-3 py-2">
+                <Glass
+                  variant="regular"
+                  title={compact ? session.email : undefined}
+                  className={compact
+                    ? 'flex size-8.5 items-center justify-center rounded-xl'
+                    : 'flex items-center gap-2.5 rounded-xl px-3 py-2'}
+                >
                   <div className="flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-lg bg-brand/15 text-xs font-bold text-brand">
                     {adminInitial}
                   </div>
-                  <div className="min-w-0 flex-1">
+                  <div className={compact ? 'sr-only' : 'min-w-0 flex-1'}>
                     <div className="truncate text-xs font-medium">{session.email}</div>
                     <div className="text-[11px] text-muted">Administrator</div>
                   </div>
@@ -247,7 +254,7 @@ function AdminShellFrame() {
               </SidebarMenuItem>
             )}
             <SidebarMenuItem>
-              <SidebarMenuButton onClick={handleLogout}>
+              <SidebarMenuButton tooltip="退出管理后台" onClick={handleLogout}>
                 <LogOut aria-hidden="true" />
                 <span>退出管理后台</span>
               </SidebarMenuButton>

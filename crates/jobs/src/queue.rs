@@ -28,6 +28,7 @@ pub const REDIS_QUEUE_PROCESSING_KEY: &str = "xboard:{jobs}:processing";
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum AsyncJob {
     NodeAlert(crate::alerts::NodeAlert),
+    AlertTest(crate::alerts::AlertTest),
     OrderHandle {
         trade_no: String,
     },
@@ -63,6 +64,7 @@ impl AsyncJob {
     pub fn queue_name(&self) -> &'static str {
         match self {
             Self::NodeAlert(event) => event.channel.queue(),
+            Self::AlertTest(event) => event.channel.queue(),
             Self::OrderHandle { .. } => "order_handle",
             Self::SendEmail(_) => "send_email",
             Self::SendTelegram { .. }
@@ -77,6 +79,7 @@ impl AsyncJob {
     pub fn job_name(&self) -> &'static str {
         match self {
             Self::NodeAlert(_) => "NodeAlertJob",
+            Self::AlertTest(_) => "AlertTestJob",
             Self::OrderHandle { .. } => "OrderHandleJob",
             Self::SendEmail(_) => "SendEmailJob",
             Self::SendTelegram { .. } => "SendTelegramJob",
@@ -104,7 +107,8 @@ pub struct JobExecutorDeps {
 impl JobExecutorDeps {
     pub async fn execute(&self, job: &AsyncJob) -> AppResult<()> {
         match job {
-            AsyncJob::NodeAlert(event) => event.send(self).await,
+            AsyncJob::NodeAlert(event) => event.send(self).await.map(|_| ()),
+            AsyncJob::AlertTest(event) => event.send(self).await.map(|_| ()),
             AsyncJob::OrderHandle { trade_no } => {
                 // M16: Route order state transitions through `OrderService` when available,
                 // ensuring identical surplus/event/reset semantics across HTTP and async jobs!
@@ -319,7 +323,9 @@ async fn recover_stale_pg_jobs(db: &PgPool, max_attempts: usize) -> u64 {
         SET status = 3,
             locked_at = NULL,
             lease_token = NULL,
-            last_error = COALESCE(last_error, 'Job lease expired after maximum attempts'),
+            last_error = CASE WHEN job_name IN ('NodeAlertJob', 'AlertTestJob')
+                THEN 'Job lease expired after maximum attempts'
+                ELSE COALESCE(last_error, 'Job lease expired after maximum attempts') END,
             updated_at = NOW()
         WHERE status = 1
           AND locked_at < NOW() - INTERVAL '5 minutes'
@@ -342,6 +348,8 @@ async fn recover_stale_pg_jobs(db: &PgPool, max_attempts: usize) -> u64 {
         r#"
         UPDATE v2_async_job
         SET status = 0,
+            last_error = CASE WHEN job_name IN ('NodeAlertJob', 'AlertTestJob')
+                THEN 'Job lease expired' ELSE last_error END,
             locked_at = NULL,
             lease_token = NULL,
             updated_at = NOW()
@@ -583,7 +591,7 @@ impl JobDispatcher {
                             };
 
                             enum PgJobOutcome {
-                                Completed,
+                                Completed(Option<crate::alerts::Counts>),
                                 Retry { error: String, backoff_secs: f64 },
                                 Failed { error: String },
                             }
@@ -593,11 +601,20 @@ impl JobDispatcher {
                                     let q_name = job.queue_name();
                                     let j_name = job.job_name();
                                     let started = Instant::now();
-                                    match deps_clone.execute(&job).await {
-                                        Ok(()) => {
+                                    let result = match &job {
+                                        AsyncJob::NodeAlert(event) => {
+                                            event.send(&deps_clone).await.map(Some)
+                                        }
+                                        AsyncJob::AlertTest(event) => {
+                                            event.send(&deps_clone).await.map(Some)
+                                        }
+                                        _ => deps_clone.execute(&job).await.map(|_| None),
+                                    };
+                                    match result {
+                                        Ok(counts) => {
                                             let elapsed_ms = started.elapsed().as_millis() as u64;
                                             metrics_clone.record_completed(q_name, elapsed_ms);
-                                            PgJobOutcome::Completed
+                                            PgJobOutcome::Completed(counts)
                                         }
                                         Err(err) => {
                                             let msg = err.to_string();
@@ -644,12 +661,14 @@ impl JobDispatcher {
                             };
 
                             let update_res = match outcome {
-                                PgJobOutcome::Completed => {
+                                PgJobOutcome::Completed(counts) => {
                                     sqlx::query(
                                         r#"
                                         UPDATE v2_async_job
                                         SET status = 2,
                                             last_error = NULL,
+                                            alert_success = $3,
+                                            alert_targets = $4,
                                             locked_at = NULL,
                                             lease_token = NULL,
                                             updated_at = NOW()
@@ -660,6 +679,8 @@ impl JobDispatcher {
                                     )
                                     .bind(job_id)
                                     .bind(lease_token)
+                                    .bind(counts.map(|c| c.0))
+                                    .bind(counts.map(|c| c.1))
                                     .execute(&db_clone)
                                     .await
                                 }

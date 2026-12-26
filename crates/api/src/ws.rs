@@ -21,6 +21,7 @@ use crate::state::AppState;
 
 const AUTH_TIMEOUT_SECS: u64 = 10;
 const PING_INTERVAL_SECS: u64 = 55;
+const WS_LEASE_SECS: u64 = 3 * PING_INTERVAL_SECS;
 const MAX_WS_MESSAGE_BYTES: usize = 1024 * 1024; // 1 MiB (`H8`)
 const MAX_WS_FRAME_BYTES: usize = 256 * 1024; // 256 KiB (`H8`)
 const MAX_REPORTED_USERS_PER_SNAPSHOT: usize = 10_000;
@@ -133,6 +134,21 @@ async fn send_error_and_close(socket: &mut WebSocket, msg: &str) {
     let _ = socket.close().await;
 }
 
+async fn record_heartbeat(service: &ServerNodeService, ids: &[i64], conn_id: u64) {
+    let at = chrono::Utc::now().timestamp();
+    let entries: Vec<_> = ids
+        .iter()
+        .copied()
+        .filter(|&id| service.registry().record_heartbeat(id, conn_id, at))
+        .map(|id| (format!("node_ws_alive:{id}"), json!(true), WS_LEASE_SECS))
+        .collect();
+    if !entries.is_empty()
+        && let Err(error) = service.store().set_cache_json_batch(&entries).await
+    {
+        warn!(%error, "Failed to persist WebSocket heartbeat");
+    }
+}
+
 async fn handle_node_socket(mut socket: WebSocket, state: AppState, initial_query: NodeAuthQuery) {
     let Ok(srv_svc) = state.server_node_service().cloned() else {
         send_error_and_close(&mut socket, "server node service unavailable").await;
@@ -206,10 +222,7 @@ async fn handle_node_socket(mut socket: WebSocket, state: AppState, initial_quer
                 tx.clone(),
                 Arc::clone(&pending_bytes),
             );
-            let _ = srv_svc
-                .store()
-                .set_cache_json(&format!("node_ws_alive:{node_id}"), &json!(true), 86_400)
-                .await;
+            record_heartbeat(&srv_svc, &[*node_id], conn_id).await;
             let _ = srv_svc.devices().clear_all_node_devices(*node_id).await;
 
             let auth_ok = json!({
@@ -240,11 +253,7 @@ async fn handle_node_socket(mut socket: WebSocket, state: AppState, initial_quer
                 tx.clone(),
                 Arc::clone(&pending_bytes),
             );
-            let alive_batch: Vec<(String, Value, u64)> = node_ids
-                .iter()
-                .map(|&nid| (format!("node_ws_alive:{nid}"), json!(true), 86_400))
-                .collect();
-            let _ = srv_svc.store().set_cache_json_batch(&alive_batch).await;
+            record_heartbeat(&srv_svc, node_ids, conn_id).await;
             for &nid in node_ids {
                 let _ = srv_svc.devices().clear_all_node_devices(nid).await;
             }
@@ -305,16 +314,16 @@ async fn handle_node_socket(mut socket: WebSocket, state: AppState, initial_quer
             continue;
         };
 
+        if frame.event == "pong" {
+            let ids = match &identity {
+                WsSessionIdentity::Machine { node_ids, .. } => node_ids.as_slice(),
+                WsSessionIdentity::SingleNode { node_id } => std::slice::from_ref(node_id),
+            };
+            record_heartbeat(&srv_svc, ids, conn_id).await;
+            continue;
+        }
         match &identity {
             WsSessionIdentity::Machine { node_ids, .. } => {
-                if frame.event == "pong" {
-                    let alive_batch: Vec<(String, Value, u64)> = node_ids
-                        .iter()
-                        .map(|&nid| (format!("node_ws_alive:{nid}"), json!(true), 86_400))
-                        .collect();
-                    let _ = srv_svc.store().set_cache_json_batch(&alive_batch).await;
-                    continue;
-                }
                 let target_nid = frame
                     .data
                     .get("node_id")
@@ -395,12 +404,6 @@ async fn dispatch_ws_node_event(
     data: &Value,
 ) {
     match event {
-        "pong" => {
-            let _ = srv_svc
-                .store()
-                .set_cache_json(&format!("node_ws_alive:{node_id}"), &json!(true), 86_400)
-                .await;
-        }
         "node.status" => {
             if let Ok(Some(node)) = srv_svc.store().find_server_by_id(node_id).await {
                 let _ = srv_svc.touch_node(&node).await;

@@ -137,7 +137,7 @@ impl GuestPlanStore for PgGuestPlanStore {
                 SELECT plan_id, COUNT(*)::bigint AS cnt
                 FROM v2_user
                 WHERE plan_id IS NOT NULL
-                  AND (expired_at IS NULL OR expired_at >= NOW())
+                  AND (expired_at IS NULL OR expired_at > NOW())
                 GROUP BY plan_id
                 "#,
             )

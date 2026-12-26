@@ -1294,8 +1294,7 @@ impl ScheduledTasks {
         let started = Instant::now();
         let res = run_with_lock(&self.lock, "lock:job:check_server", 240, || async {
             if let Some(db) = self.store.monitoring_db() {
-                let telegram = !self.settings.get_string("telegram_bot_token", "").await?.trim().is_empty();
-                return crate::alerts::observe(db, &self.node_registry, now, telegram).await;
+                return crate::alerts::observe(db, &self.node_registry, now).await;
             }
             let offline_before_ts = (now - Duration::minutes(30)).timestamp();
             let candidates = self.store.list_offline_servers(offline_before_ts).await?;

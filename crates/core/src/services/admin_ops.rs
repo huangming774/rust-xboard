@@ -15,6 +15,7 @@ use crate::models::{Order, Plan, PlanPeriod, Ticket, TicketMessage, User};
 use crate::redis_pool::RuntimeRedisCache;
 use crate::services::mail::{MailService, SendMailRequest};
 use crate::services::order::{OpenOrderPolicy, apply_open_order_in_tx};
+use crate::services::plan::validate_traffic_reset;
 use crate::services::random_hex_32;
 use crate::services::telegram::TelegramTicketReplier;
 use crate::services::traffic_reset_admin::{TrafficResetService, days_in_month};
@@ -434,6 +435,13 @@ impl AdminOpsStore for PgRedisAdminOpsStore {
             if order.status != Order::STATUS_PENDING {
                 tx.rollback().await?;
                 return Ok(None);
+            }
+            if order.order_type == Order::TYPE_RESET_TRAFFIC {
+                let user: User = sqlx::query_as("SELECT * FROM v2_user WHERE id = $1 FOR UPDATE")
+                    .bind(order.user_id)
+                    .fetch_one(&mut *tx)
+                    .await?;
+                validate_traffic_reset(&user, order.plan_id, paid_at)?;
             }
             if let Some(ref cb_no) = cb {
                 let duplicate_cb: bool = sqlx::query_scalar(
@@ -1050,6 +1058,7 @@ impl AdminOpsService {
         let now = Utc::now();
 
         let order_type = if period == PlanPeriod::ResetTraffic {
+            validate_traffic_reset(&user, plan.id, now)?;
             Order::TYPE_RESET_TRAFFIC
         } else if user.plan_id.is_some() && user.plan_id != Some(plan.id) {
             Order::TYPE_UPGRADE

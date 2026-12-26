@@ -1,0 +1,5 @@
+__pycache__/
+monitor.env
+monitor-state.json
+monitor-state.tmp
+pgpass

@@ -4,6 +4,7 @@ mod support;
 mod automation;
 mod briefs;
 mod triage;
+pub use support::{RagDebugRequest, RagDebugResult, RetrievalMode};
 pub use support_types::*;
 mod context;
 mod crypto;

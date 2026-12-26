@@ -142,27 +142,8 @@ pub(super) fn device_matches(heading: &str, device: Option<&str>) -> bool {
 
 type Evidence = (ArticleSource, String);
 
-// Reciprocal rank fusion keeps cosine distance and keyword heuristics on
-// independent scales. Use the best matching chunk when both found an article.
-fn fuse(keywords: Vec<Evidence>, semantic: Vec<Evidence>) -> Vec<Evidence> {
-    let mut ranked: Vec<(f64, Evidence)> = Vec::new();
-    for list in [keywords, semantic] {
-        for (rank, hit) in list.into_iter().take(12).enumerate() {
-            let weight = 1.0 / (61 + rank) as f64;
-            if let Some((score, old)) = ranked
-                .iter_mut()
-                .find(|(_, (article, _))| article.id == hit.0.id)
-            {
-                *score += weight;
-                *old = hit;
-            } else {
-                ranked.push((weight, hit));
-            }
-        }
-    }
-    ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
-    ranked.into_iter().take(3).map(|(_, hit)| hit).collect()
-}
+mod retrieval;
+pub use retrieval::{RagDebugRequest, RagDebugResult, RetrievalMode};
 
 pub(super) async fn articles(
     conn: &mut PgConnection,
@@ -171,19 +152,8 @@ pub(super) async fn articles(
     device: Option<&str>,
     vector: Option<&rag::QueryVector>,
 ) -> AppResult<Vec<Evidence>> {
-    let keywords = keyword_articles(conn, query, lang, device).await?;
-    let semantic = if let Some(vector) = vector {
-        match rag::neighbors(conn, vector, lang, device).await {
-            Ok(hits) => hits,
-            Err(error) => {
-                tracing::warn!(error=%error,"Vector search failed, retaining keyword evidence");
-                vec![]
-            }
-        }
-    } else {
-        vec![]
-    };
-    Ok(fuse(keywords, semantic))
+    let (ranked, _) = retrieval::ranked_articles(conn, query, lang, device, vector).await?;
+    Ok(ranked.into_iter().take(3).map(|hit| hit.evidence).collect())
 }
 
 async fn keyword_articles(
@@ -532,16 +502,24 @@ mod tests {
                 text.to_owned(),
             )
         };
-        let out = fuse(
+        let out = retrieval::fuse(
             vec![hit(1, "one"), hit(2, "old"), hit(3, "three")],
-            vec![hit(4, "four"), hit(2, "specific")],
+            vec![
+                (hit(4, "four").0, "four".into(), 0.94),
+                (hit(2, "specific").0, "specific".into(), 0.9),
+            ],
         );
         assert_eq!(
-            out.iter().map(|v| v.0.id).collect::<Vec<_>>(),
+            out.iter()
+                .take(3)
+                .map(|v| v.evidence.0.id)
+                .collect::<Vec<_>>(),
             vec![2, 1, 4]
         );
-        assert_eq!(out[0].1, "specific");
-        assert_eq!(fuse(vec![], vec![hit(5, "only")])[0].0.id, 5);
+        assert_eq!(out[0].evidence.1, "specific");
+        assert_eq!(out[0].candidate.vector_rank, Some(2));
+        assert_eq!(out[0].candidate.keyword_rank, Some(2));
+        assert_eq!(out[0].candidate.score, 2.0 / 62.0);
     }
     #[test]
     fn project_safe_support_text() {

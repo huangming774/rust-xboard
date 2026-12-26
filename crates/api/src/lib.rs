@@ -76,6 +76,38 @@ pub async fn health_handler() -> axum::Json<ApiEnvelope<HealthStatus>> {
     })
 }
 
+#[utoipa::path(get,path="/api/v1/ready",tag="System",
+    responses((status=200,description="Ready to serve requests",body=HealthStatus),
+              (status=503,description="Temporarily unavailable",body=HealthStatus)))]
+pub async fn ready_handler(
+    axum::extract::State(state): axum::extract::State<AppState>,
+) -> impl axum::response::IntoResponse {
+    let ready = match state.runtime() {
+        Ok(core) => matches!(
+            tokio::time::timeout(
+                Duration::from_secs(2),
+                sqlx::query_scalar::<_, i32>("SELECT 1").fetch_one(&core.db)
+            )
+            .await,
+            Ok(Ok(1))
+        ),
+        Err(_) => false,
+    };
+    let (code, status) = if ready {
+        (StatusCode::OK, "ok")
+    } else {
+        (StatusCode::SERVICE_UNAVAILABLE, "unavailable")
+    };
+    (
+        code,
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        axum::Json(HealthStatus {
+            service: "xboard-api",
+            status,
+        }),
+    )
+}
+
 struct SecurityAddon;
 
 impl Modify for SecurityAddon {
@@ -112,6 +144,7 @@ pub struct ApiDoc;
 pub fn build_openapi_doc() -> utoipa::openapi::OpenApi {
     let (_router, mut api) = OpenApiRouter::<AppState>::with_openapi(ApiDoc::openapi())
         .routes(routes!(health_handler))
+        .routes(routes!(ready_handler))
         .merge(guest_openapi_router())
         .merge(passport_v1_openapi_router())
         .merge(client_v1_openapi_router())
@@ -371,6 +404,7 @@ fn build_cors_layer(allowed_origins: Arc<Vec<String>>) -> CorsLayer {
 pub fn build_router_with_openapi(state: AppState) -> (Router, utoipa::openapi::OpenApi) {
     let (openapi_router, mut api) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .routes(routes!(health_handler))
+        .routes(routes!(ready_handler))
         .merge(guest_openapi_router())
         .merge(passport_v1_openapi_router())
         .merge(user_v1_openapi_router())

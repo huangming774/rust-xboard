@@ -13,7 +13,7 @@ use utoipa::ToSchema;
 
 pub(super) use search::{QueryVector, neighbors};
 
-#[derive(Clone, Debug, Deserialize, Serialize, FromRow, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize, FromRow, ToSchema)]
 pub struct RagSettings {
     pub enabled: bool,
     pub provider_id: Option<i64>,

@@ -1,6 +1,6 @@
 # Xboard -> Rust + PostgreSQL + React 19 全量迁移清单 (`PROGRESS.md`)
 
-> 本清单记录原 PHP 功能的迁移进度和 Rust 版新增功能。已完成并通过验收的条目标为 `[x]`。当前基线为 `v0.4.0`，新增功能见[第十五节](#十五-v040-智能客服与自动化运维)，后续任务见[开发方案](OPS_RAG_DEVELOPMENT.md)。
+> 本清单记录原 PHP 功能的迁移进度和 Rust 版新增功能。已完成并通过验收的条目标为 `[x]`。当前基线为 `v0.4.0`，新增功能见[第十五节](#十五-v040-智能客服与自动化运维)，后续实现见[运维与检索调试](OPS_RAG_DEVELOPMENT.md)。
 
 ## 总体阶段看板
 
@@ -367,11 +367,11 @@
 - [x] [自动化运维中心](OPERATIONS.md#监控与告警) · 交互式 3D 服务拓扑、节点负载和双向带宽、PostgreSQL 连接池及 Redis 探测。页面每 30 秒更新，展示新故障和恢复提醒。后台巡检按配置独立投递通知。
 - [x] [持续集成](../.github/workflows/ci.yml) · 覆盖 PostgreSQL 与 pgvector 集成测试、双端类型检查与单元测试、用户端浏览器回归。
 
-### 待开发
+## 十六、运维与检索调试（未发布）
 
-[开发方案](OPS_RAG_DEVELOPMENT.md)列出了新增接口、迁移、交互与验收条件。以下任务尚未交付。
+[开发方案](OPS_RAG_DEVELOPMENT.md)列出了新增接口、迁移、交互与验收条件。升级时先应用两条增量迁移，再更新 API、工作进程和管理端。[独立监控](../deploy/monitoring/README.md)需另行部署。
 
-- [ ] [告警送达验证](OPS_RAG_DEVELOPMENT.md#1-告警送达验证) · 测试通知、按渠道记录投递结果和单独重试。
-- [ ] [故障时间线](OPS_RAG_DEVELOPMENT.md#2-故障时间线) · 按故障时间查询历史负载和带宽，标出异常与恢复。
-- [ ] [独立健康监控](OPS_RAG_DEVELOPMENT.md#3-独立健康监控) · 在面板之外探测 API 与 PostgreSQL 并发送通知。
-- [ ] [RAG 检索调试](OPS_RAG_DEVELOPMENT.md#4-rag-检索调试) · 查看教程片段、两路排名、融合分数和回退原因。
+- [x] [告警送达验证](OPS_RAG_DEVELOPMENT.md#1-告警送达验证) · 测试通知、按渠道记录投递结果和单独重试。
+- [x] [故障时间线](OPS_RAG_DEVELOPMENT.md#2-故障时间线) · 按故障时间查询历史负载和带宽，标出异常与恢复。
+- [x] [独立健康监控](OPS_RAG_DEVELOPMENT.md#3-独立健康监控) · 在面板之外探测 API 与 PostgreSQL 并发送通知。
+- [x] [RAG 检索调试](OPS_RAG_DEVELOPMENT.md#4-rag-检索调试) · 查看教程片段、两路排名、融合分数和回退原因。

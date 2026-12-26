@@ -3,6 +3,7 @@ import { Glass } from 'glisse';
 import { RefreshCw, Save, TestTube2 } from 'lucide-react';
 import { useState } from 'react';
 import { adminPathParams, apiClient, type Schemas, unwrapEnvelope } from '@/api/client';
+import { RagDebugger } from '@/components/RagDebugger';
 import { Button } from '@/components/ui/button';
 import { Progress, Switch } from '@/components/ui/controls';
 import { Input, Select } from '@/components/ui/input';
@@ -78,7 +79,10 @@ export function RagSettingsPanel({ providers, aiEnabled }: Props) {
   return (
     <Glass variant="regular" className="rounded-2xl p-5" aria-labelledby="rag-title">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 id="rag-title" className="text-sm font-semibold">知识库混合检索</h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 id="rag-title" className="text-sm font-semibold">知识库混合检索</h2>
+          <RagDebugger dirty={!!draft} />
+        </div>
         <label className="flex min-h-10 items-center gap-2 text-sm font-medium">
           <Switch aria-label="启用混合检索" checked={form.enabled} disabled={busy || (!data.available && !form.enabled)}
             onCheckedChange={(enabled) => change({ enabled })} />

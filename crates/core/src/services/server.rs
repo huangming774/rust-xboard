@@ -961,7 +961,7 @@ impl PgRedisServerNodeStore {
             && let Ok(nid) = id_str.parse::<i64>()
         {
             let p = patches.entry(nid).or_default();
-            p.ws_alive_ttl_secs = Some(i64::try_from(ttl_secs.max(1)).unwrap_or(86_400));
+            p.ws_alive_ttl_secs = Some(ttl_secs.clamp(1, 300) as i64);
             return;
         }
         let Some(rest) = key.strip_prefix("SERVER_") else {
@@ -1037,7 +1037,7 @@ impl PgRedisServerNodeStore {
             SELECT
                 u.sid,
                 u.stype,
-                u.chk,
+                greatest(u.chk, CASE WHEN u.ws_ttl IS NOT NULL THEN floor(extract(epoch FROM now()))::bigint END),
                 u.psh,
                 u.onl,
                 u.ld,
@@ -1058,7 +1058,7 @@ impl PgRedisServerNodeStore {
             ) AS u(sid, stype, chk, psh, onl, ld, ld_at, met, ws_ttl)
             ON CONFLICT (server_id) DO UPDATE SET
                 server_type = CASE WHEN EXCLUDED.server_type <> '' THEN EXCLUDED.server_type ELSE v2_server_runtime_state.server_type END,
-                last_check_at = COALESCE(EXCLUDED.last_check_at, v2_server_runtime_state.last_check_at),
+                last_check_at = greatest(EXCLUDED.last_check_at, v2_server_runtime_state.last_check_at),
                 last_push_at = COALESCE(EXCLUDED.last_push_at, v2_server_runtime_state.last_push_at),
                 online_user_count = COALESCE(EXCLUDED.online_user_count, v2_server_runtime_state.online_user_count),
                 load_status = COALESCE(EXCLUDED.load_status, v2_server_runtime_state.load_status),
@@ -2428,7 +2428,8 @@ impl ServerNodeService {
             );
         }
 
-        let cpu_bps = parse_decimal_to_bps(&format!("{:.2}", report.cpu), 0) as i32;
+        // The wire value is already a percentage. One basis point is 0.01%.
+        let cpu_bps = (report.cpu * 100.0).round() as i32;
         self.store
             .save_machine_status(machine.id, &load_obj, cpu_bps, report)
             .await

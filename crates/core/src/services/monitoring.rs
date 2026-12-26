@@ -1,3 +1,6 @@
+pub mod deliveries;
+pub mod timeline;
+
 use crate::error::{AppError, AppResult};
 use crate::services::node_registry::NodeRegistry;
 use chrono::{DateTime, Utc};
@@ -9,10 +12,10 @@ use utoipa::ToSchema;
 #[derive(Debug, FromRow)]
 struct NodeRow {
     id: i64,
+    machine_id: Option<i64>,
     name: String,
     created_at: DateTime<Utc>,
     seen: Option<i64>,
-    ws_online: bool,
     node_load: Option<Value>,
     machine_load: Option<Value>,
     mean_rx: Option<f64>,
@@ -22,6 +25,8 @@ struct NodeRow {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct LiveNode {
     pub id: i64,
+    pub machine_id: Option<i64>,
+    pub load_source: Option<String>,
     pub name: String,
     pub last_seen: Option<i64>,
     pub online: bool,
@@ -43,20 +48,21 @@ fn usage(load: &Value, key: &str) -> Option<f64> {
 }
 
 impl NodeRow {
-    fn snapshot(self, now: i64, live_ws: bool) -> LiveNode {
-        let last_seen = if self.ws_online || live_ws {
-            Some(now)
-        } else {
-            self.seen
-        };
+    fn snapshot(self, now: i64, local_heartbeat: Option<i64>) -> LiveNode {
+        // Observing a socket or an unexpired cache key is not a fresh heartbeat.
+        let last_seen = self.seen.max(local_heartbeat);
         let online = last_seen.is_some_and(|s| s >= now - 300);
         let initializing = last_seen.is_none() && self.created_at.timestamp() > now - 1800;
-        let load = [self.node_load.as_ref(), self.machine_load.as_ref()]
-            .into_iter()
-            .flatten()
-            .max_by_key(|l| l["updated_at"].as_i64().unwrap_or_default())
-            .unwrap_or(&Value::Null);
+        let (source, load) = [
+            ("node", self.node_load.as_ref()),
+            ("machine", self.machine_load.as_ref()),
+        ]
+        .into_iter()
+        .filter_map(|(source, load)| load.map(|l| (source, l)))
+        .max_by_key(|(_, l)| l["updated_at"].as_i64().unwrap_or_default())
+        .unwrap_or(("", &Value::Null));
         let sample_at = load["updated_at"].as_i64();
+        let load_source = sample_at.map(|_| source.to_owned());
         let cpu = load["cpu"].as_f64();
         let memory = usage(load, "mem");
         let disk = usage(load, "disk");
@@ -91,6 +97,8 @@ impl NodeRow {
         };
         LiveNode {
             id: self.id,
+            machine_id: self.machine_id,
+            load_source,
             name: self.name,
             last_seen,
             online,
@@ -115,8 +123,8 @@ pub async fn live_nodes(
     // Only use consecutive observations with fresh traffic reports and monotone byte
     // counters. Missing samples and counter resets must not appear as zero bandwidth.
     let rows: Vec<NodeRow> = sqlx::query_as(
-        "SELECT s.id,s.name,s.created_at,greatest(st.last_check_at,st.last_push_at,st.last_load_at) AS seen,
-            coalesce(st.ws_alive_until > now(),false) AS ws_online, st.load_status node_load, m.load_status machine_load,
+        "SELECT s.id,s.name,m.id AS machine_id,s.created_at,greatest(st.last_check_at,st.last_push_at,st.last_load_at) AS seen,
+            st.load_status node_load, m.load_status machine_load,
             (last.uploaded-prev.uploaded)::float8 / nullif(last.push_at-prev.push_at,0) AS mean_rx,
             (last.downloaded-prev.downloaded)::float8 / nullif(last.push_at-prev.push_at,0) AS mean_tx
          FROM v2_server s LEFT JOIN v2_server_runtime_state st ON st.server_id=s.id
@@ -133,8 +141,8 @@ pub async fn live_nodes(
     Ok(rows
         .into_iter()
         .map(|r| {
-            let live = registry.is_node_online(r.id);
-            r.snapshot(now, live)
+            let local = registry.last_heartbeat_at(r.id);
+            r.snapshot(now, local)
         })
         .collect())
 }
@@ -191,6 +199,7 @@ pub const RETRYABLE: &[&str] = &[
     "SendTelegramJob",
     "SendTelegramAdminJob",
     "NodeAlertJob",
+    "AlertTestJob",
     "StatDailyJob",
     "OrderHandleJob",
 ];
@@ -203,7 +212,6 @@ pub fn alert_env(key: &str) -> Option<String> {
 pub async fn monitor(
     db: &PgPool,
     registry: &NodeRegistry,
-    telegram: bool,
     days: i64,
     page: i64,
 ) -> AppResult<MonitorDetails> {
@@ -241,15 +249,16 @@ pub async fn monitor(
     .bind((page - 1) * 20)
     .fetch_all(db)
     .await?;
+    let configured = deliveries::configured(&mut *db.acquire().await?).await?;
     Ok(MonitorDetails {
         nodes,
         availability,
         incidents,
         queues,
         failed,
-        telegram,
-        email: alert_env("OPS_ALERT_EMAIL").is_some(),
-        webhook: alert_env("OPS_ALERT_WEBHOOK_URL").is_some(),
+        telegram: configured.telegram,
+        email: configured.email,
+        webhook: configured.webhook,
     })
 }
 
@@ -277,17 +286,17 @@ mod tests {
         let now = Utc::now();
         let row = |offset| NodeRow {
             id: 1,
+            machine_id: None,
             name: "test".into(),
             created_at: now,
             seen: Some(now.timestamp()),
-            ws_online: false,
             node_load: Some(serde_json::json!({"cpu":95,"updated_at":now.timestamp()-offset})),
             machine_load: None,
             mean_rx: None,
             mean_tx: None,
         };
-        assert!(row(601i64).snapshot(now.timestamp(), false).issue.is_none());
-        let fresh = row(0).snapshot(now.timestamp(), false);
+        assert!(row(601i64).snapshot(now.timestamp(), None).issue.is_none());
+        let fresh = row(0).snapshot(now.timestamp(), None);
         assert_eq!(fresh.issue.as_deref(), Some("CPU 过高"));
         assert!(fresh.memory.is_none());
     }

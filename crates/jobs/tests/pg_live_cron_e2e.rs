@@ -419,6 +419,14 @@ async fn live_pg18_daily_statistics_remind_mail_and_reset_log_crons() {
     // -------------------------------------------------------------------------
     // 5. Clean up all synthetic test rows so PG 18 stays tidy
     // -------------------------------------------------------------------------
+    // The template foreign key is RESTRICT. Remove only the two codes seeded above.
+    sqlx::query("DELETE FROM v2_gift_card_code WHERE template_id = $1 AND code IN ($2, $3)")
+        .bind(tpl_id)
+        .bind(&expired_gc_code)
+        .bind(&fresh_gc_code)
+        .execute(&db)
+        .await
+        .unwrap();
     sqlx::query("DELETE FROM v2_gift_card_template WHERE id = $1")
         .bind(tpl_id)
         .execute(&db)

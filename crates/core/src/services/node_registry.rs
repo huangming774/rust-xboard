@@ -29,6 +29,7 @@ pub fn release_ws_pending_bytes(counter: &AtomicUsize, bytes: usize) {
 #[derive(Debug, Clone)]
 struct NodeHandle {
     conn_id: u64,
+    last_heartbeat_at: i64,
     is_machine_mux: bool,
     tx: mpsc::Sender<String>,
     pending_bytes: Option<Arc<AtomicUsize>>,
@@ -158,6 +159,7 @@ impl NodeRegistry {
             node_id,
             NodeHandle {
                 conn_id,
+                last_heartbeat_at: Utc::now().timestamp(),
                 is_machine_mux: false,
                 tx,
                 pending_bytes,
@@ -201,6 +203,7 @@ impl NodeRegistry {
                 nid,
                 NodeHandle {
                     conn_id,
+                    last_heartbeat_at: Utc::now().timestamp(),
                     is_machine_mux: true,
                     tx: tx.clone(),
                     pending_bytes: pending_bytes.clone(),
@@ -259,11 +262,12 @@ impl NodeRegistry {
         for removed in old_set.difference(&new_set) {
             self.unregister_node(*removed, conn_id);
         }
-        for &added in &new_node_ids {
+        for &added in new_set.difference(&old_set) {
             self.nodes.insert(
                 added,
                 NodeHandle {
                     conn_id,
+                    last_heartbeat_at: Utc::now().timestamp(),
                     is_machine_mux: true,
                     tx: tx.clone(),
                     pending_bytes: pending_bytes.clone(),
@@ -271,6 +275,22 @@ impl NodeRegistry {
             );
         }
         machine.node_ids = new_node_ids;
+    }
+
+    /// Ignore a late pong from a socket replaced during a reconnect.
+    pub fn record_heartbeat(&self, node_id: i64, conn_id: u64, at: i64) -> bool {
+        let Some(mut node) = self.nodes.get_mut(&node_id) else {
+            return false;
+        };
+        if node.conn_id != conn_id || node.tx.is_closed() {
+            return false;
+        }
+        node.last_heartbeat_at = node.last_heartbeat_at.max(at);
+        true
+    }
+
+    pub fn last_heartbeat_at(&self, node_id: i64) -> Option<i64> {
+        self.nodes.get(&node_id).map(|node| node.last_heartbeat_at)
     }
 
     pub fn is_node_online(&self, node_id: i64) -> bool {
@@ -719,6 +739,10 @@ mod tests {
         registry.register_node(11, 1, tx1);
         // Newer reconnect takes ownership of node 11 before conn_id=1 disconnects
         registry.register_node(11, 2, tx2);
+        let latest = Utc::now().timestamp() + 60;
+        assert!(registry.record_heartbeat(11, 2, latest));
+        assert!(!registry.record_heartbeat(11, 1, latest + 10));
+        assert_eq!(registry.last_heartbeat_at(11), Some(latest));
 
         assert!(
             !registry.unregister_node(11, 1),
@@ -730,12 +754,16 @@ mod tests {
             "owning conn_id=2 must report true on disconnect"
         );
         assert!(!registry.is_node_online(11));
+        assert_eq!(registry.last_heartbeat_at(11), None);
 
         // Machine unregister returns only node_ids still owned by that machine conn_id
         let (mtx1, _mrx1) = mpsc::channel::<String>(8);
         let (ntx2, _nrx2) = mpsc::channel::<String>(8);
         registry.register_machine(9, vec![21, 22], 10, mtx1);
         registry.register_node(22, 11, ntx2);
+        registry.refresh_machine_nodes(9, vec![21, 22]);
+        assert!(registry.record_heartbeat(21, 10, latest));
+        assert!(!registry.record_heartbeat(22, 10, latest));
         let removed = registry.unregister_machine(9, 10);
         assert_eq!(removed, vec![21]);
         assert!(!registry.is_node_online(21));

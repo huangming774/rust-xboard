@@ -724,11 +724,25 @@ impl TelegramService {
             .await
     }
 
-    pub async fn send_message_with_admin(&self, text: &str, include_staff: bool) -> AppResult<usize> {
+    pub async fn send_message_with_admin(
+        &self,
+        text: &str,
+        include_staff: bool,
+    ) -> AppResult<usize> {
+        Ok(self.admin_delivery_counts(text, include_staff).await?.0)
+    }
+
+    /// Counts refer to the same list of recipients used for this send.
+    pub async fn admin_delivery_counts(
+        &self,
+        text: &str,
+        include_staff: bool,
+    ) -> AppResult<(usize, usize)> {
         let Ok(token) = self.resolve_bot_token(None).await else {
-            return Ok(0);
+            return Ok((0, 0));
         };
         let ids = self.store.list_admin_telegram_ids(include_staff).await?;
+        let targets = ids.len();
         let mut sent = 0usize;
         for chat_id in ids {
             match self
@@ -737,12 +751,12 @@ impl TelegramService {
                 .await
             {
                 Ok(()) => sent += 1,
-                Err(err) => {
-                    warn!(chat_id, error = %err, "Failed to deliver admin Telegram message");
+                Err(_) => {
+                    warn!("Failed to deliver admin Telegram message");
                 }
             }
         }
-        Ok(sent)
+        Ok((sent, targets))
     }
 
     /// Payment success notification (`plugins-core/Telegram/Plugin.php::sendPaymentNotify`).

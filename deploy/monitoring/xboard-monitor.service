@@ -1,0 +1,22 @@
+[Unit]
+Description=Xboard independent API and PostgreSQL monitor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=xboard-monitor
+Group=xboard-monitor
+EnvironmentFile=/etc/xboard-monitor/monitor.env
+ExecStart=/usr/bin/python3 -B /opt/xboard-monitor/monitor.py
+StateDirectory=xboard-monitor
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

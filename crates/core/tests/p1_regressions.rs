@@ -415,6 +415,7 @@ async fn connect_pg_schema(schema_name: &str) -> Option<sqlx::PgPool> {
         include_str!("../../../migrations/20261201000005_perf_and_multinode.sql"),
         include_str!("../../../migrations/20261201000007_p1_financial_and_integrity_fixes.sql"),
         include_str!("../../../migrations/20261201000008_manual_paid_flag.sql"),
+        include_str!("../../../migrations/20261226000003_entitlement_and_monitoring.sql"),
     ] {
         sqlx::raw_sql(sql)
             .execute(&pool)

@@ -1,4 +1,5 @@
 pub mod ai;
+mod alerts;
 pub mod centers;
 pub mod commerce;
 pub mod config;
@@ -248,7 +249,11 @@ pub async fn admin_secure_path_and_audit_middleware(
                 .into_response();
         }
     };
-    let sanitized_payload = parse_audit_payload(&content_type, &bytes);
+    let sanitized_payload = if sub_path == "ai/rag/debug" {
+        None
+    } else {
+        parse_audit_payload(&content_type, &bytes)
+    };
     let rebuilt_req = Request::from_parts(parts, Body::from(bytes));
 
     let response = next.run(rebuilt_req).await;
@@ -281,6 +286,7 @@ pub fn admin_openapi_router() -> OpenApiRouter<AppState> {
         .merge(user_content::router())
         .merge(ai::router())
         .merge(centers::router())
+        .merge(alerts::router())
 }
 
 pub fn admin_long_running_openapi_router() -> OpenApiRouter<AppState> {

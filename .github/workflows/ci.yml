@@ -57,6 +57,9 @@ jobs:
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+      - name: Test standalone monitor
+        run: python3 -B -m unittest discover -s deploy/monitoring
+
       - name: Run Workspace Tests
         run: cargo test --workspace --locked
 
@@ -64,7 +67,7 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:local_ci_only@127.0.0.1:5432/postgres
         run: |
-          cargo test --locked -p xboard-jobs --test operations_pg -- --ignored
+          cargo test --locked -p xboard-jobs --test operations_pg --test critical_pg -- --ignored
           cargo test --locked -p xboard-core --test support_pg -- --ignored
           TEST_DATABASE_URL="$DATABASE_URL" cargo test --locked -p xboard-core --test ai_assistant
 

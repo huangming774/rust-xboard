@@ -4,8 +4,8 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use xboard_core::services::ai::{
     AiProviderDto, AiProviderIdRequest, AiProviderSaveRequest, AiProviderTestResult, AiSettings,
-    DigestArchive, DigestCadence, DigestRequest, RagProbe, RagSettings, RagStatus,
-    TicketAssistance, TicketDraftRequest,
+    DigestArchive, DigestCadence, DigestRequest, RagDebugRequest, RagDebugResult, RagProbe,
+    RagSettings, RagStatus, TicketAssistance, TicketDraftRequest,
 };
 
 use crate::extractors::{AdminUser, FlexibleBody};
@@ -248,9 +248,23 @@ pub async fn generate_digest(
     ))
 }
 
+#[utoipa::path(post,path="/api/v2/{secure_path}/ai/rag/debug",tag="AdminAi",security(("bearer_auth"=[])),
+    params(("secure_path"=String,Path)),request_body=RagDebugRequest,
+    responses((status=200,description="Inspect published tutorial ranking",body=ApiEnvelope<RagDebugResult>)))]
+async fn rag_debug(
+    State(state): State<AppState>,
+    AdminUser(admin): AdminUser,
+    FlexibleBody(req): FlexibleBody<RagDebugRequest>,
+) -> ApiResult<Json<ApiEnvelope<RagDebugResult>>> {
+    let result = state.ai_service()?.debug_retrieval(req).await?;
+    tracing::info!(admin_id=admin.user().id, elapsed_ms=result.elapsed_ms, hits=result.hits.len(), mode=?result.actual_mode, "RAG retrieval debug");
+    Ok(ApiEnvelope::success(result))
+}
+
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(rag_status))
+        .routes(routes!(rag_debug))
         .routes(routes!(rag_save))
         .routes(routes!(rag_test))
         .routes(routes!(rag_rebuild))

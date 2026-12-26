@@ -454,7 +454,7 @@ rust-xboard/
 │   ├── PROGRESS.md      # 全阶段迭代、审计加固与性能优化明细
 │   ├── OPERATIONS.md    # 运营报表、运维中心与通知配置
 │   ├── AI_SUPPORT.md    # 智能客服、知识库混合检索与额度
-│   ├── OPS_RAG_DEVELOPMENT.md  # 后续开发任务与验收条件
+│   ├── OPS_RAG_DEVELOPMENT.md  # 运维告警、时间线与检索调试的接口和验收条件
 │   └── patches/         # Xboard-Node v1.13 适配 Xray-core v26.11.9 补丁
 ├── openapi.json         # 自动导出的 OpenAPI 3.0.3 规范
 ├── install.sh           # VPS 一键安装与全局 `xboard` 快捷运维脚本
@@ -534,7 +534,7 @@ pnpm --dir web-admin test
 
 - **运营报表、告警渠道与监控口径** · [配置及升级指南](docs/OPERATIONS.md)
 - **智能客服与知识库混合检索** · [模型配置、索引与费用](docs/AI_SUPPORT.md)
-- **后续开发计划** · [告警送达验证、故障时间线、独立健康监控与 RAG 调试](docs/OPS_RAG_DEVELOPMENT.md)
+- **运维与检索调试** · [渠道测试、故障时间线与 RAG 排名](docs/OPS_RAG_DEVELOPMENT.md) · [在另一台主机部署独立监控](deploy/monitoring/README.md)
 - ⚡ **性能基准与 Rust 重写提升报告**：[docs/BENCHMARK.md](docs/BENCHMARK.md)
 - 📘 **架构设计规范**：[docs/REWRITE_SPEC.md](docs/REWRITE_SPEC.md)
 - 📗 **迭代、安全审计与性能优化清单**：[docs/PROGRESS.md](docs/PROGRESS.md)

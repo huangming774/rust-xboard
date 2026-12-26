@@ -1426,7 +1426,7 @@ impl AdminStore for PgRedisAdminStore {
 
             #[derive(sqlx::FromRow)]
             struct Row {
-                cpu_bps: i32,
+                cpu: f64,
                 mem_total: i64,
                 mem_used: i64,
                 disk_total: i64,
@@ -1438,7 +1438,8 @@ impl AdminStore for PgRedisAdminStore {
 
             let mut rows: Vec<Row> = sqlx::query_as(
                 r#"
-                SELECT cpu_bps, mem_total, mem_used, disk_total, disk_used,
+                SELECT cpu_bps::float8 / cpu_units_per_percent AS cpu,
+                       mem_total, mem_used, disk_total, disk_used,
                        net_in_speed, net_out_speed, recorded_at
                 FROM v2_server_machine_load_history
                 WHERE machine_id = $1
@@ -1457,7 +1458,7 @@ impl AdminStore for PgRedisAdminStore {
             Ok(rows
                 .into_iter()
                 .map(|r| MachineLoadHistoryItemDto {
-                    cpu: f64::from(r.cpu_bps) / 100.0,
+                    cpu: r.cpu,
                     mem_total: r.mem_total,
                     mem_used: r.mem_used,
                     disk_total: r.disk_total,

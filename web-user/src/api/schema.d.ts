@@ -273,6 +273,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ready_handler"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/ai/config": {
         parameters: {
             query?: never;
@@ -1220,6 +1236,22 @@ export interface paths {
         get: operations["rag_status"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/ai/rag/debug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rag_debug"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3018,6 +3050,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/{secure_path}/system/alerts/deliveries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["delivery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/system/alerts/deliveries/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retry_delivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/system/alerts/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["test_alert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/system/alerts/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["latest_tests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/{secure_path}/system/getAuditLog": {
         parameters: {
             query?: never;
@@ -3106,6 +3202,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["system_get_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/system/incidents/{id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["incident_deliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/system/incidents/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["incident_timeline"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4121,6 +4249,34 @@ export interface components {
             /** Format: int64 */
             prompt_tokens: number;
         };
+        AlertDelivery: {
+            /** Format: int32 */
+            attempts: number;
+            channel: string;
+            /** Format: date-time */
+            created_at: string;
+            error_code?: string | null;
+            error_message?: string | null;
+            event: string;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            incident_id?: number | null;
+            /** Format: date-time */
+            last_attempt_at?: string | null;
+            /** Format: date-time */
+            next_attempt_at?: string | null;
+            retryable: boolean;
+            /** Format: date-time */
+            sent_at?: string | null;
+            status: string;
+            /** Format: int32 */
+            success_count?: number | null;
+            /** Format: int32 */
+            target_count?: number | null;
+        };
         /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
         ApiEnvelope_AdminOrderDetailDto: {
             data?: components["schemas"]["AdminOrderItemDto"] & {
@@ -4309,6 +4465,40 @@ export interface components {
                 user_daily_token_quota: number;
                 /** Format: int32 */
                 user_rate_per_minute: number;
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_AlertDelivery: {
+            data?: {
+                /** Format: int32 */
+                attempts: number;
+                channel: string;
+                /** Format: date-time */
+                created_at: string;
+                error_code?: string | null;
+                error_message?: string | null;
+                event: string;
+                /** Format: date-time */
+                finished_at?: string | null;
+                /** Format: int64 */
+                id: number;
+                /** Format: int64 */
+                incident_id?: number | null;
+                /** Format: date-time */
+                last_attempt_at?: string | null;
+                /** Format: date-time */
+                next_attempt_at?: string | null;
+                retryable: boolean;
+                /** Format: date-time */
+                sent_at?: string | null;
+                status: string;
+                /** Format: int32 */
+                success_count?: number | null;
+                /** Format: int32 */
+                target_count?: number | null;
             };
             error?: unknown;
             message: string;
@@ -4581,6 +4771,23 @@ export interface components {
             data?: {
                 service: string;
                 status: string;
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_IncidentTimeline: {
+            data?: {
+                /** Format: date-time */
+                end: string;
+                incident: components["schemas"]["Incident"];
+                observations: components["schemas"]["IncidentObservation"][];
+                /** Format: date-time */
+                retained_from: string;
+                samples: components["schemas"]["IncidentSample"][];
+                /** Format: date-time */
+                start: string;
             };
             error?: unknown;
             message: string;
@@ -5087,6 +5294,23 @@ export interface components {
                 recentJobs: number;
                 status: boolean;
                 wait: unknown;
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_RagDebugResult: {
+            data?: {
+                actual_mode: components["schemas"]["RetrievalMode"];
+                candidates: components["schemas"]["RagCandidate"][];
+                /** Format: int64 */
+                elapsed_ms: number;
+                /** Format: int64 */
+                embedding_tokens_estimated: number;
+                fallback_reason?: string | null;
+                hits: components["schemas"]["RagHit"][];
+                requested_mode: components["schemas"]["RetrievalMode"];
             };
             error?: unknown;
             message: string;
@@ -5712,6 +5936,40 @@ export interface components {
                 provider_name: string;
                 status: string;
                 title: string;
+            }[];
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_Vec_AlertDelivery: {
+            data?: {
+                /** Format: int32 */
+                attempts: number;
+                channel: string;
+                /** Format: date-time */
+                created_at: string;
+                error_code?: string | null;
+                error_message?: string | null;
+                event: string;
+                /** Format: date-time */
+                finished_at?: string | null;
+                /** Format: int64 */
+                id: number;
+                /** Format: int64 */
+                incident_id?: number | null;
+                /** Format: date-time */
+                last_attempt_at?: string | null;
+                /** Format: date-time */
+                next_attempt_at?: string | null;
+                retryable: boolean;
+                /** Format: date-time */
+                sent_at?: string | null;
+                status: string;
+                /** Format: int32 */
+                success_count?: number | null;
+                /** Format: int32 */
+                target_count?: number | null;
             }[];
             error?: unknown;
             message: string;
@@ -6664,6 +6922,44 @@ export interface components {
             server_id: number;
             server_name: string;
         };
+        IncidentObservation: {
+            /** Format: date-time */
+            at: string;
+            /** Format: date-time */
+            last_seen?: string | null;
+            /** Format: int64 */
+            machine_id?: number | null;
+            online?: boolean | null;
+            /** Format: date-time */
+            sample_at?: string | null;
+        };
+        IncidentSample: {
+            /** Format: date-time */
+            at: string;
+            averaged: boolean;
+            /** Format: double */
+            cpu?: number | null;
+            /** Format: double */
+            disk?: number | null;
+            /** Format: double */
+            memory?: number | null;
+            /** Format: double */
+            rx?: number | null;
+            source?: string | null;
+            /** Format: double */
+            tx?: number | null;
+        };
+        IncidentTimeline: {
+            /** Format: date-time */
+            end: string;
+            incident: components["schemas"]["Incident"];
+            observations: components["schemas"]["IncidentObservation"][];
+            /** Format: date-time */
+            retained_from: string;
+            samples: components["schemas"]["IncidentSample"][];
+            /** Format: date-time */
+            start: string;
+        };
         InviteCodeDto: {
             code: string;
             /** Format: int64 */
@@ -6727,6 +7023,9 @@ export interface components {
             issue?: string | null;
             /** Format: int64 */
             last_seen?: number | null;
+            load_source?: string | null;
+            /** Format: int64 */
+            machine_id?: number | null;
             /** Format: double */
             memory?: number | null;
             name: string;
@@ -7231,6 +7530,42 @@ export interface components {
             auth_data?: string | null;
             redirect?: string | null;
         };
+        RagCandidate: {
+            /** Format: int64 */
+            id: number;
+            keyword_rank?: number | null;
+            /** Format: double */
+            score: number;
+            selected: boolean;
+            /** Format: double */
+            similarity?: number | null;
+            title: string;
+            vector_rank?: number | null;
+        };
+        RagDebugRequest: {
+            device?: string | null;
+            language: string;
+            mode?: components["schemas"]["RetrievalMode"];
+            question: string;
+        };
+        RagDebugResult: {
+            actual_mode: components["schemas"]["RetrievalMode"];
+            candidates: components["schemas"]["RagCandidate"][];
+            /** Format: int64 */
+            elapsed_ms: number;
+            /** Format: int64 */
+            embedding_tokens_estimated: number;
+            fallback_reason?: string | null;
+            hits: components["schemas"]["RagHit"][];
+            requested_mode: components["schemas"]["RetrievalMode"];
+        };
+        RagHit: {
+            excerpt: string;
+            /** Format: int64 */
+            id: number;
+            source: string;
+            title: string;
+        };
         RagProbe: {
             /** Format: int32 */
             dimensions: number;
@@ -7313,6 +7648,12 @@ export interface components {
             renewed: number;
             /** Format: date-time */
             tracking_since: string;
+        };
+        /** @enum {string} */
+        RetrievalMode: "hybrid" | "keyword";
+        RetryAlertRequest: {
+            /** Format: uuid */
+            request_id: string;
         };
         RetryRequest: {
             /** Format: int64 */
@@ -7680,6 +8021,11 @@ export interface components {
             message?: unknown;
             /** Format: int64 */
             update_id?: number | null;
+        };
+        TestAlertRequest: {
+            channel: string;
+            /** Format: uuid */
+            request_id: string;
         };
         ThemeListResponse: {
             active: string;
@@ -8580,6 +8926,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ready_handler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ready to serve requests */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthStatus"];
+                };
+            };
+            /** @description Temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthStatus"];
+                };
             };
         };
     };
@@ -9988,6 +10363,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiEnvelope_RagStatus"];
+                };
+            };
+        };
+    };
+    rag_debug: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RagDebugRequest"];
+            };
+        };
+        responses: {
+            /** @description Inspect published tutorial ranking */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_RagDebugResult"];
                 };
             };
         };
@@ -13167,6 +13568,106 @@ export interface operations {
             };
         };
     };
+    delivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notification status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_AlertDelivery"];
+                };
+            };
+        };
+    };
+    retry_delivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryAlertRequest"];
+            };
+        };
+        responses: {
+            /** @description Retry a single delivery */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_AlertDelivery"];
+                };
+            };
+        };
+    };
+    test_alert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestAlertRequest"];
+            };
+        };
+        responses: {
+            /** @description Enqueue a notification test */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_AlertDelivery"];
+                };
+            };
+        };
+    };
+    latest_tests: {
+        parameters: {
+            query?: {
+                channel?: string;
+            };
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Latest test per channel */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_Vec_AlertDelivery"];
+                };
+            };
+        };
+    };
     system_get_audit_log_get: {
         parameters: {
             query?: {
@@ -13344,6 +13845,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiEnvelope_SystemStatusDto"];
+                };
+            };
+        };
+    };
+    incident_deliveries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notification results per incident */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_Vec_AlertDelivery"];
+                };
+            };
+        };
+    };
+    incident_timeline: {
+        parameters: {
+            query?: {
+                start?: string;
+                end?: string;
+            };
+            header?: never;
+            path: {
+                secure_path: string;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Incident resource and heartbeat history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_IncidentTimeline"];
                 };
             };
         };

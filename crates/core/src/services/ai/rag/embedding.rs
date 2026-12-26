@@ -110,6 +110,16 @@ impl AiService {
         inputs: &[String],
         lease: Option<(i64, Uuid)>,
     ) -> AppResult<Vec<Vec<f32>>> {
+        self.embed_metered(model, inputs, lease, &mut 0).await
+    }
+
+    pub(super) async fn embed_metered(
+        &self,
+        model: &ActiveModel,
+        inputs: &[String],
+        lease: Option<(i64, Uuid)>,
+        charged: &mut i64,
+    ) -> AppResult<Vec<Vec<f32>>> {
         let _permit = self.embedding_permit()?;
         let tokens = inputs.iter().map(|s| estimate_tokens(s)).sum::<i64>();
         let used = sqlx::query(
@@ -129,6 +139,7 @@ impl AiService {
                 "Embedding 每日额度不足或索引配置已变更".into(),
             ));
         }
+        *charged = tokens;
         self.request_embeddings(
             &model.provider,
             &model.embedding_model,

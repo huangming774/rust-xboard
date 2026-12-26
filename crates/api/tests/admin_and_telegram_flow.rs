@@ -3496,3 +3496,60 @@ async fn admin_ai_provider_test_long_running_route_enforces_secure_path_and_admi
         );
     }
 }
+
+#[tokio::test]
+async fn probes_and_ops_routes_enforce_readiness_and_admin_access() {
+    let (app, h, admin, member) = build_test_app();
+    // This in-memory harness has no PostgreSQL runtime.
+    let (status, live) = send_json(&app, Method::GET, "/api/v1/health", None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(live["data"]["status"], "ok");
+    let (status, ready) = send_json(&app, Method::GET, "/api/v1/ready", None, None).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        ready,
+        json!({"service":"xboard-api","status":"unavailable"})
+    );
+
+    let question = json!({"question":"private-test-question","language":"zh-CN"});
+    let key = "85b46526-5db8-4cc9-b535-2f420dee974b";
+    for (route, payload) in [
+        ("ai/rag/debug", Some(question.clone())),
+        (
+            "system/alerts/test",
+            Some(json!({"channel":"email","request_id":key})),
+        ),
+        ("system/alerts/tests", None),
+        ("system/incidents/1/deliveries", None),
+        ("system/incidents/1/timeline", None),
+        ("system/alerts/deliveries/1", None),
+        (
+            "system/alerts/deliveries/1/retry",
+            Some(json!({"request_id":key})),
+        ),
+    ] {
+        let path = format!("/api/v2/secret-admin-x9/{route}");
+        let method = if payload.is_some() {
+            Method::POST
+        } else {
+            Method::GET
+        };
+        let (status, _) = send_json(&app, method, &path, Some(&member), payload).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+    }
+    let (status, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v2/secret-admin-x9/ai/rag/debug",
+        Some(&admin),
+        Some(question),
+    )
+    .await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    let logs = h.audit_logs.lock().unwrap();
+    assert!(
+        !serde_json::to_string(&*logs)
+            .unwrap()
+            .contains("private-test-question")
+    );
+}

@@ -663,6 +663,36 @@
         }
       }
     },
+    "/api/v1/ready": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "operationId": "ready_handler",
+        "responses": {
+          "200": {
+            "description": "Ready to serve requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/user/ai/config": {
       "get": {
         "tags": [
@@ -2428,6 +2458,51 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiEnvelope_RagStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/ai/rag/debug": {
+      "post": {
+        "tags": [
+          "AdminAi"
+        ],
+        "operationId": "rag_debug",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RagDebugRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Inspect published tutorial ranking",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_RagDebugResult"
                 }
               }
             }
@@ -7986,6 +8061,192 @@
         ]
       }
     },
+    "/api/v2/{secure_path}/system/alerts/deliveries/{id}": {
+      "get": {
+        "tags": [
+          "AdminSystem"
+        ],
+        "operationId": "delivery",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notification status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_AlertDelivery"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/system/alerts/deliveries/{id}/retry": {
+      "post": {
+        "tags": [
+          "AdminSystem"
+        ],
+        "operationId": "retry_delivery",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetryAlertRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Retry a single delivery",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_AlertDelivery"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/system/alerts/test": {
+      "post": {
+        "tags": [
+          "AdminSystem"
+        ],
+        "operationId": "test_alert",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestAlertRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Enqueue a notification test",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_AlertDelivery"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/system/alerts/tests": {
+      "get": {
+        "tags": [
+          "AdminSystem"
+        ],
+        "operationId": "latest_tests",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Latest test per channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_Vec_AlertDelivery"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v2/{secure_path}/system/getAuditLog": {
       "get": {
         "tags": [
@@ -8302,6 +8563,110 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiEnvelope_SystemStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/system/incidents/{id}/deliveries": {
+      "get": {
+        "tags": [
+          "AdminSystem"
+        ],
+        "operationId": "incident_deliveries",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notification results per incident",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_Vec_AlertDelivery"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/system/incidents/{id}/timeline": {
+      "get": {
+        "tags": [
+          "AdminSystem"
+        ],
+        "operationId": "incident_timeline",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Incident resource and heartbeat history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_IncidentTimeline"
                 }
               }
             }
@@ -11491,6 +11856,87 @@
           }
         }
       },
+      "AlertDelivery": {
+        "type": "object",
+        "required": [
+          "id",
+          "event",
+          "channel",
+          "status",
+          "attempts",
+          "created_at",
+          "retryable"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "error_code": {
+            "type": "string",
+            "nullable": true
+          },
+          "error_message": {
+            "type": "string",
+            "nullable": true
+          },
+          "event": {
+            "type": "string"
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "incident_id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "last_attempt_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "next_attempt_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "sent_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "status": {
+            "type": "string"
+          },
+          "success_count": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "target_count": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        }
+      },
       "ApiEnvelope_AdminOrderDetailDto": {
         "type": "object",
         "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
@@ -12051,6 +12497,104 @@
               "user_rate_per_minute": {
                 "type": "integer",
                 "format": "int32"
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiEnvelope_AlertDelivery": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "id",
+              "event",
+              "channel",
+              "status",
+              "attempts",
+              "created_at",
+              "retryable"
+            ],
+            "properties": {
+              "attempts": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "channel": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "error_code": {
+                "type": "string",
+                "nullable": true
+              },
+              "error_message": {
+                "type": "string",
+                "nullable": true
+              },
+              "event": {
+                "type": "string"
+              },
+              "finished_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "id": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "incident_id": {
+                "type": "integer",
+                "format": "int64",
+                "nullable": true
+              },
+              "last_attempt_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "next_attempt_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "retryable": {
+                "type": "boolean"
+              },
+              "sent_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "status": {
+                "type": "string"
+              },
+              "success_count": {
+                "type": "integer",
+                "format": "int32",
+                "nullable": true
+              },
+              "target_count": {
+                "type": "integer",
+                "format": "int32",
+                "nullable": true
               }
             }
           },
@@ -12904,6 +13448,63 @@
               },
               "status": {
                 "type": "string"
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiEnvelope_IncidentTimeline": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "incident",
+              "start",
+              "end",
+              "retained_from",
+              "samples",
+              "observations"
+            ],
+            "properties": {
+              "end": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "incident": {
+                "$ref": "#/components/schemas/Incident"
+              },
+              "observations": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/IncidentObservation"
+                }
+              },
+              "retained_from": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "samples": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/IncidentSample"
+                }
+              },
+              "start": {
+                "type": "string",
+                "format": "date-time"
               }
             }
           },
@@ -14431,6 +15032,66 @@
                 "type": "boolean"
               },
               "wait": {}
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiEnvelope_RagDebugResult": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "requested_mode",
+              "actual_mode",
+              "candidates",
+              "hits",
+              "elapsed_ms",
+              "embedding_tokens_estimated"
+            ],
+            "properties": {
+              "actual_mode": {
+                "$ref": "#/components/schemas/RetrievalMode"
+              },
+              "candidates": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RagCandidate"
+                }
+              },
+              "elapsed_ms": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "embedding_tokens_estimated": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "fallback_reason": {
+                "type": "string",
+                "nullable": true
+              },
+              "hits": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RagHit"
+                }
+              },
+              "requested_mode": {
+                "$ref": "#/components/schemas/RetrievalMode"
+              }
             }
           },
           "error": {},
@@ -16335,6 +16996,107 @@
                 },
                 "title": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiEnvelope_Vec_AlertDelivery": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "event",
+                "channel",
+                "status",
+                "attempts",
+                "created_at",
+                "retryable"
+              ],
+              "properties": {
+                "attempts": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "error_code": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "error_message": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "event": {
+                  "type": "string"
+                },
+                "finished_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "id": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "incident_id": {
+                  "type": "integer",
+                  "format": "int64",
+                  "nullable": true
+                },
+                "last_attempt_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "next_attempt_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "sent_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "status": {
+                  "type": "string"
+                },
+                "success_count": {
+                  "type": "integer",
+                  "format": "int32",
+                  "nullable": true
+                },
+                "target_count": {
+                  "type": "integer",
+                  "format": "int32",
+                  "nullable": true
                 }
               }
             }
@@ -19279,6 +20041,122 @@
           }
         }
       },
+      "IncidentObservation": {
+        "type": "object",
+        "required": [
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "machine_id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "online": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "sample_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "IncidentSample": {
+        "type": "object",
+        "required": [
+          "at",
+          "averaged"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "averaged": {
+            "type": "boolean"
+          },
+          "cpu": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "disk": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "memory": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "rx": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "nullable": true
+          },
+          "tx": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          }
+        }
+      },
+      "IncidentTimeline": {
+        "type": "object",
+        "required": [
+          "incident",
+          "start",
+          "end",
+          "retained_from",
+          "samples",
+          "observations"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "incident": {
+            "$ref": "#/components/schemas/Incident"
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentObservation"
+            }
+          },
+          "retained_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentSample"
+            }
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "InviteCodeDto": {
         "type": "object",
         "required": [
@@ -19494,6 +20372,15 @@
             "nullable": true
           },
           "last_seen": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "load_source": {
+            "type": "string",
+            "nullable": true
+          },
+          "machine_id": {
             "type": "integer",
             "format": "int64",
             "nullable": true
@@ -21069,6 +21956,135 @@
           }
         }
       },
+      "RagCandidate": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "score",
+          "selected"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "keyword_rank": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
+          },
+          "selected": {
+            "type": "boolean"
+          },
+          "similarity": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "title": {
+            "type": "string"
+          },
+          "vector_rank": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          }
+        }
+      },
+      "RagDebugRequest": {
+        "type": "object",
+        "required": [
+          "question",
+          "language"
+        ],
+        "properties": {
+          "device": {
+            "type": "string",
+            "nullable": true
+          },
+          "language": {
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RetrievalMode"
+          },
+          "question": {
+            "type": "string"
+          }
+        }
+      },
+      "RagDebugResult": {
+        "type": "object",
+        "required": [
+          "requested_mode",
+          "actual_mode",
+          "candidates",
+          "hits",
+          "elapsed_ms",
+          "embedding_tokens_estimated"
+        ],
+        "properties": {
+          "actual_mode": {
+            "$ref": "#/components/schemas/RetrievalMode"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RagCandidate"
+            }
+          },
+          "elapsed_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "embedding_tokens_estimated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fallback_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RagHit"
+            }
+          },
+          "requested_mode": {
+            "$ref": "#/components/schemas/RetrievalMode"
+          }
+        }
+      },
+      "RagHit": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "excerpt",
+          "source"
+        ],
+        "properties": {
+          "excerpt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "RagProbe": {
         "type": "object",
         "required": [
@@ -21305,6 +22321,25 @@
           "tracking_since": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "RetrievalMode": {
+        "type": "string",
+        "enum": [
+          "hybrid",
+          "keyword"
+        ]
+      },
+      "RetryAlertRequest": {
+        "type": "object",
+        "required": [
+          "request_id"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -22386,6 +23421,22 @@
             "type": "integer",
             "format": "int64",
             "nullable": true
+          }
+        }
+      },
+      "TestAlertRequest": {
+        "type": "object",
+        "required": [
+          "channel",
+          "request_id"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

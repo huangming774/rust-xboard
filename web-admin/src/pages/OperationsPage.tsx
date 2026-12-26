@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Activity, BellRing, CheckCircle2, ChevronRight, HardDrive, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { adminPathParams, apiClient, unwrapEnvelope } from '@/api/client';
+import { adminPathParams, apiClient, type Schemas, unwrapEnvelope } from '@/api/client';
 import { Panel, ReadError, Table } from '@/components/Centre';
+import { IncidentDrawer } from '@/components/operations/IncidentDrawer';
 import { ServiceInspector } from '@/components/operations/ServiceInspector';
 import { ServiceMap } from '@/components/operations/ServiceMap';
 import '@/components/operations/operations.css';
@@ -40,6 +41,7 @@ export function OperationsPage() {
   const [keyword, setKeyword] = useState('');
   const [alertsOnly, setAlertsOnly] = useState(false);
   const [service, setService] = useState<Service>('nodes');
+  const [drawer, setDrawer] = useState<Schemas['Incident'] | 'tests'>();
   const [selectedId, setSelectedId] = useState<number>();
   const lastPoll = useRef(0);
   const lastIncidents = useRef<IncidentSnapshot | null>(null);
@@ -135,6 +137,9 @@ export function OperationsPage() {
           </div>
         </section>
         {details && <>
+          {drawer && <IncidentDrawer key={drawer === 'tests' ? drawer : drawer.id} settings={details}
+            incident={drawer === 'tests' ? undefined : details.incidents.find((i) => i.id === drawer.id) ?? drawer}
+            close={() => setDrawer(undefined)} />}
           <div className="ops-notifications">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <a href="#incidents" className="inline-flex items-center gap-2 text-sm font-semibold"><BellRing size={16} className="text-brand" />异常与恢复通知<ChevronRight size={14} /></a>
@@ -143,9 +148,10 @@ export function OperationsPage() {
                   <i className={'h-1.5 w-1.5 rounded-full ' + (on ? 'bg-success' : 'bg-muted/50')} />{name} {on ? '已配置' : '未配置'}
                 </span>)}
               <Link className="text-xs text-brand sm:ms-auto" to="/settings">通知设置</Link>
+              <Button type="button" size="sm" variant="outline" onClick={() => setDrawer('tests')}>通知测试</Button>
             </div>
             {open.length > 0 && <div className="mt-3 space-y-1 border-t border-border pt-3 text-xs leading-5">
-              {open.slice(0, 3).map((i) => <p key={i.id} className="break-words text-danger">{i.server_name} · {i.reason}，始于 {time(i.opened_at)}</p>)}
+              {open.slice(0, 3).map((i) => <button type="button" key={i.id} onClick={() => setDrawer(i)} className="block break-words text-start text-danger hover:underline">{i.server_name} · {i.reason}，始于 {time(i.opened_at)}</button>)}
             </div>}
           </div>
           <section id="node-load" className="scroll-mt-5">
@@ -215,7 +221,9 @@ export function OperationsPage() {
             <Panel title="历史故障与恢复" tools={<span className="text-xs text-secondary">最近 300 条，含尚未恢复的故障</span>}>
               <Table headings={['节点','原因','开始时间','结束时间','持续时间','处理结果']} empty={!details.incidents.length ? '所选时段没有记录到故障。' : undefined}>
                 {details.incidents.map((i) => <tr key={i.id}>
-                  <td>{i.server_name} #{i.server_id}</td><td>{i.reason}</td><td>{time(i.opened_at)}</td>
+                  <td><button type="button" className="text-start font-medium text-brand hover:underline" onClick={() => setDrawer(i)}>
+                    {i.server_name} #{i.server_id}<span className="mt-1 block text-xs">查看时间线</span>
+                  </button></td><td>{i.reason}</td><td>{time(i.opened_at)}</td>
                   <td>{i.closed_at ? time(i.closed_at) : '—'}</td>
                   <td>{Math.max(0,Math.floor(((i.closed_at ? Date.parse(i.closed_at) : Date.now()) - Date.parse(i.opened_at)) / 60000))} 分钟</td>
                   <td className={i.closed_at ? 'text-secondary' : 'text-danger'}>{i.resolution ?? '未恢复'}</td>

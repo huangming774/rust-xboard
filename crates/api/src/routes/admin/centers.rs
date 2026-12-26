@@ -6,7 +6,7 @@ use crate::{
 };
 use axum::{
     Json,
-    extract::{Query, State},
+    extract::{Path, Query, State},
 };
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
@@ -14,6 +14,7 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use xboard_core::services::{
     insights::{self, BusinessReport, CostEntry, ReportFilter},
+    monitoring::timeline::{self, IncidentTimeline, TimelineQuery},
     monitoring::{self, MonitorDetails},
 };
 
@@ -93,22 +94,7 @@ pub async fn operations(
         None
     };
     let details = if postgres_ms.is_some() {
-        let telegram = !core
-            .settings
-            .get_string("telegram_bot_token", "")
-            .await?
-            .trim()
-            .is_empty();
-        Some(
-            monitoring::monitor(
-                &core.db,
-                &core.node_registry,
-                telegram,
-                filter.days,
-                filter.page,
-            )
-            .await?,
-        )
+        Some(monitoring::monitor(&core.db, &core.node_registry, filter.days, filter.page).await?)
     } else {
         None
     };
@@ -135,16 +121,42 @@ pub struct RetryRequest {
     responses((status=200,description="Requeue a failed job once",body=ApiEnvelope<bool>)))]
 pub async fn retry_job(
     State(state): State<AppState>,
-    AdminUser(_admin): AdminUser,
+    AdminUser(admin): AdminUser,
     FlexibleBody(input): FlexibleBody<RetryRequest>,
 ) -> ApiResult<Json<ApiEnvelope<bool>>> {
+    let db = &state.runtime()?.db;
+    let linked =
+        sqlx::query_scalar::<_, i64>("SELECT id FROM v2_ops_alert_delivery WHERE job_id=$1")
+            .bind(input.id)
+            .fetch_optional(db)
+            .await
+            .map_err(xboard_core::error::AppError::from)?;
+    if let Some(id) = linked {
+        xboard_jobs::alerts::retry_delivery(db, admin.user().id, uuid::Uuid::new_v4(), id).await?;
+        return Ok(ApiEnvelope::success(true));
+    }
     Ok(ApiEnvelope::success(
-        monitoring::retry_task(&state.runtime()?.db, input.id).await?,
+        monitoring::retry_task(db, input.id).await?,
+    ))
+}
+
+#[utoipa::path(get,path="/api/v2/{secure_path}/system/incidents/{id}/timeline",tag="AdminSystem",security(("bearer_auth"=[])),
+    params(("secure_path"=String,Path),("id"=i64,Path),("start"=Option<String>,Query),("end"=Option<String>,Query)),
+    responses((status=200,description="Incident resource and heartbeat history",body=ApiEnvelope<IncidentTimeline>)))]
+async fn incident_timeline(
+    State(state): State<AppState>,
+    AdminUser(_admin): AdminUser,
+    Path((_secure_path, id)): Path<(String, i64)>,
+    Query(query): Query<TimelineQuery>,
+) -> ApiResult<Json<ApiEnvelope<IncidentTimeline>>> {
+    Ok(ApiEnvelope::success(
+        timeline::load(&state.runtime()?.db, id, query).await?,
     ))
 }
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
+        .routes(routes!(incident_timeline))
         .routes(routes!(business_report))
         .routes(routes!(node_expense))
         .routes(routes!(operations))
