@@ -492,23 +492,23 @@ export function ContentPage() {
           </DialogHeader>
 
           <form onSubmit={handleDocSubmit} className="mt-4 space-y-4 pb-6">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="min-w-0 space-y-1.5">
                 <Label>归属语言</Label>
-                <Select value={dLang} onChange={(e) => setDLang(e.target.value)}>
+                <Select className="w-full min-w-0" value={dLang} onChange={(e) => setDLang(e.target.value)}>
                   <option value="zh-CN">简体中文 (zh-CN)</option>
                   <option value="zh-TW">繁體中文 (zh-TW)</option>
                   <option value="en-US">English (en-US)</option>
                   <option value="ru-RU">Русский (ru-RU)</option>
                 </Select>
               </div>
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <Label>教程分类</Label>
-                <Input required value={dCategory} onChange={(e) => setDCategory(e.target.value)} />
+                <Input className="w-full min-w-0" required value={dCategory} onChange={(e) => setDCategory(e.target.value)} />
               </div>
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5 sm:col-span-2">
                 <Label>文章标题</Label>
-                <Input required value={dTitle} onChange={(e) => setDTitle(e.target.value)} />
+                <Input className="w-full min-w-0" required value={dTitle} onChange={(e) => setDTitle(e.target.value)} />
               </div>
             </div>
 
