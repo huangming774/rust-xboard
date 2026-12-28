@@ -665,6 +665,12 @@ async fn pg_ai_chat_end_to_end_with_mock_openai() {
         .execute(&pool)
         .await
         .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../../migrations/20261228000002_ai_service_desk.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
     for (id, email) in [(1_i64, "ai-one@example.com"), (2, "ai-two@example.com")] {
         sqlx::query(
             "INSERT INTO v2_user (id, email, password, uuid, token) VALUES ($1, $2, 'x', $3, $4)",
