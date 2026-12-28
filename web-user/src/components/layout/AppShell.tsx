@@ -29,6 +29,7 @@ import {
   Bot,
   ChevronRight,
   CreditCard,
+  Crown,
   Gift,
   LayoutDashboard,
   LogOut,
@@ -140,6 +141,7 @@ function AppShellFrame() {
     ],
     [
       { to: '/orders', label: t('nav.orders'), icon: Receipt, badge: pendingOrders },
+      { to: '/membership', label: t('nav.membership'), icon: Crown, badge: 0 },
       { to: '/invites', label: t('nav.invites'), icon: Users, badge: 0 },
       { to: '/gift-cards', label: t('nav.giftCards'), icon: Gift, badge: 0 },
     ],
@@ -181,6 +183,7 @@ function AppShellFrame() {
     : (primaryTabRoutes.find((r) => isActivePath(r)) ?? 'more');
 
   const moreItems = [
+    { to: '/membership', label: t('nav.membership'), icon: Crown, badge: 0 },
     { to: '/orders', label: t('nav.orders'), icon: Receipt, badge: pendingOrders },
     { to: '/invites', label: t('nav.invites'), icon: Users, badge: 0 },
     { to: '/gift-cards', label: t('nav.giftCards'), icon: Gift, badge: 0 },

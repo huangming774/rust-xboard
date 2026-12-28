@@ -15,7 +15,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use xboard_core::services::{
     insights::{self, BusinessReport, CostEntry, ReportFilter},
     monitoring::timeline::{self, IncidentTimeline, TimelineQuery},
-    monitoring::{self, MonitorDetails},
+    monitoring::{self, MonitorDetails, NodeLocationUpdate},
 };
 
 #[utoipa::path(get,path="/api/v2/{secure_path}/insights/report",tag="AdminStat",security(("bearer_auth"=[])),
@@ -111,6 +111,19 @@ pub async fn operations(
     }))
 }
 
+#[utoipa::path(post,path="/api/v2/{secure_path}/system/nodeLocation",tag="AdminSystem",security(("bearer_auth"=[])),
+    params(("secure_path"=String,Path)),request_body=NodeLocationUpdate,
+    responses((status=200,description="Set or clear admin-only globe coordinates",body=ApiEnvelope<bool>)))]
+async fn update_node_location(
+    State(state): State<AppState>,
+    AdminUser(_admin): AdminUser,
+    FlexibleBody(input): FlexibleBody<NodeLocationUpdate>,
+) -> ApiResult<Json<ApiEnvelope<bool>>> {
+    Ok(ApiEnvelope::success(
+        monitoring::set_node_location(&state.runtime()?.db, input).await?,
+    ))
+}
+
 #[derive(Deserialize, ToSchema)]
 pub struct RetryRequest {
     id: i64,
@@ -160,5 +173,6 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(business_report))
         .routes(routes!(node_expense))
         .routes(routes!(operations))
+        .routes(routes!(update_node_location))
         .routes(routes!(retry_job))
 }

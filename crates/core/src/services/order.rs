@@ -16,6 +16,7 @@ use crate::models::{Coupon, Order, Payment, Plan, PlanPeriod, User};
 use crate::payments::PaymentPayResult;
 use crate::services::coupon::{compute_coupon_discount, validate_coupon_rules};
 use crate::services::guest::{PublicPlanDto, format_public_plan, plan_transfer_to_bytes};
+use crate::services::membership;
 use crate::services::payment::{PaymentService, compute_handling_amount};
 use crate::services::plan::{holds_plan_slot, validate_plan_purchase, validate_traffic_reset};
 use crate::services::traffic_reset::{
@@ -211,6 +212,8 @@ pub struct OrderPolicyConfig {
     pub commission_first_time_enable: bool,
     pub invite_commission_pct: i64,
     pub system_reset_method: i16,
+    /// Apply membership tier discounts and snapshot renewal traffic bonuses at checkout.
+    pub membership_enable: bool,
 }
 
 impl Default for OrderPolicyConfig {
@@ -224,6 +227,7 @@ impl Default for OrderPolicyConfig {
             commission_first_time_enable: true,
             invite_commission_pct: 10,
             system_reset_method: 1,
+            membership_enable: false,
         }
     }
 }
@@ -736,6 +740,37 @@ pub(crate) async fn apply_open_order_in_tx(
         .await?;
     }
 
+    // Membership renewal reward: the bonus was snapshotted on the order at checkout.
+    if order.order_type == Order::TYPE_RENEWAL && period != PlanPeriod::ResetTraffic {
+        let bonus: Option<(i32, Option<String>)> = sqlx::query_as(
+            "SELECT o.renewal_bonus_gb, t.name FROM v2_order o
+             LEFT JOIN v2_member_tier t ON t.id = o.member_tier_id
+             WHERE o.id = $1 AND o.renewal_bonus_gb > 0",
+        )
+        .bind(order.id)
+        .fetch_optional(&mut **tx)
+        .await?;
+        if let Some((gb, tier_name)) = bonus {
+            let granted: Option<i64> = sqlx::query_scalar(
+                "INSERT INTO v2_member_reward (user_id, order_id, tier_name, bonus_gb, created_at)
+                 VALUES ($1, $2, $3, $4, $5)
+                 ON CONFLICT (order_id) DO NOTHING RETURNING id",
+            )
+            .bind(user.id)
+            .bind(order.id)
+            .bind(tier_name.unwrap_or_else(|| "会员".to_string()))
+            .bind(gb)
+            .bind(now)
+            .fetch_optional(&mut **tx)
+            .await?;
+            if granted.is_some() {
+                user.transfer_enable = user
+                    .transfer_enable
+                    .saturating_add(i64::from(gb).saturating_mul(membership::BYTES_PER_GB));
+            }
+        }
+    }
+
     user.speed_limit = plan.speed_limit;
     user.device_limit = plan.device_limit;
 
@@ -863,10 +898,16 @@ pub struct OrderQuote {
     pub balance_amount: Option<i64>,
     pub total_amount: i64,
     pub order_type: i16,
+    /// Membership tier discount (cents), already included in `discount_amount`.
+    pub tier_discount: i64,
+    pub tier_name: Option<String>,
+    /// Extra traffic granted when this renewal opens.
+    pub renewal_bonus_gb: i32,
 }
 
 struct PricedOrder {
     quote: OrderQuote,
+    member_tier_id: Option<i64>,
     user: User,
     plan: Plan,
     period: PlanPeriod,
@@ -1001,6 +1042,23 @@ impl PgOrderStore {
         let (discount_amount, mut total_amount) =
             compute_discounts(base_amount, locked_coupon.as_ref(), user.discount);
 
+        // Membership tier discount stacks on whatever coupon and personal discounts left.
+        let member_tier = if policy.membership_enable {
+            membership::tier_for_user(tx, user.id, now).await?
+        } else {
+            None
+        };
+        let tier_discount = member_tier
+            .as_ref()
+            .map(|t| membership::tier_discount(total_amount, t.discount_pct))
+            .unwrap_or(0);
+        total_amount -= tier_discount;
+        let discount_amount = if tier_discount > 0 {
+            Some(discount_amount.unwrap_or(0).saturating_add(tier_discount))
+        } else {
+            discount_amount
+        };
+
         // Determine order type & surplus credit for plan upgrades
         let mut surplus_amount: Option<i64> = None;
         let mut surplus_credit: Option<i64> = None;
@@ -1127,18 +1185,26 @@ impl PgOrderStore {
         let coupon_discount = compute_discounts(base_amount, locked_coupon.as_ref(), None)
             .0
             .unwrap_or(0);
+        let renewal_bonus_gb = match (&member_tier, order_type) {
+            (Some(t), Order::TYPE_RENEWAL) => t.renewal_bonus_gb.max(0),
+            _ => 0,
+        };
         Ok(PricedOrder {
             quote: OrderQuote {
                 base_amount,
                 discount_amount,
                 coupon_discount,
-                member_discount: discount_amount.unwrap_or(0) - coupon_discount,
+                member_discount: discount_amount.unwrap_or(0) - coupon_discount - tier_discount,
                 surplus_amount,
                 surplus_credit,
                 balance_amount,
                 total_amount,
                 order_type,
+                tier_discount,
+                tier_name: member_tier.as_ref().map(|t| t.name.clone()),
+                renewal_bonus_gb,
             },
+            member_tier_id: member_tier.as_ref().map(|t| t.id),
             user,
             plan,
             period,
@@ -1180,6 +1246,7 @@ impl OrderStore for PgOrderStore {
 
             let PricedOrder {
                 quote,
+                member_tier_id,
                 user,
                 plan,
                 period,
@@ -1194,6 +1261,8 @@ impl OrderStore for PgOrderStore {
                 surplus_amount,
                 surplus_credit,
                 order_type,
+                tier_discount,
+                renewal_bonus_gb,
                 ..
             } = quote;
             if let Some(coupon) = locked_coupon.as_ref().filter(|c| c.limit_use.is_some()) {
@@ -1298,7 +1367,8 @@ impl OrderStore for PgOrderStore {
                     surplus_amount, surplus_credit, balance_amount,
                     surplus_order_ids, status, commission_status,
                     commission_balance, actual_commission_balance,
-                    paid_at, created_at, updated_at
+                    paid_at, created_at, updated_at,
+                    member_tier_id, tier_discount_amount, renewal_bonus_gb
                 )
                 VALUES (
                     $1, $2, $3, $4, NULL,
@@ -1307,7 +1377,8 @@ impl OrderStore for PgOrderStore {
                     $10, $11, $12,
                     $13, $14, 0,
                     $15, NULL,
-                    NULL, $16, $16
+                    NULL, $16, $16,
+                    $17, $18, $19
                 )
                 RETURNING *
                 "#,
@@ -1328,6 +1399,9 @@ impl OrderStore for PgOrderStore {
             .bind(Order::STATUS_PENDING)
             .bind(commission_balance)
             .bind(now)
+            .bind(member_tier_id)
+            .bind((tier_discount > 0).then_some(tier_discount))
+            .bind((renewal_bonus_gb > 0).then_some(renewal_bonus_gb))
             .fetch_one(&mut *tx)
             .await?;
 
@@ -2174,6 +2248,7 @@ impl OrderService {
                 .await?,
             invite_commission_pct: self.settings.get_i64("invite_commission", 10).await?,
             system_reset_method: self.settings.get_i64("reset_traffic_method", 1).await? as i16,
+            membership_enable: membership::is_enabled(&self.settings).await?,
         })
     }
 

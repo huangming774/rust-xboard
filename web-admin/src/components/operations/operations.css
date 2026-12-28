@@ -31,97 +31,129 @@
   place-items: center;
   overflow: hidden;
   background:
-    radial-gradient(ellipse at 47% 25%, #0a756339, transparent 62%),
-    radial-gradient(ellipse at 20% 80%, #2363aa35, transparent 60%),
-    linear-gradient(123deg, #0d213b, #09172d 65%, #0e1b32);
+    radial-gradient(ellipse at 50% 18%, #09466569, transparent 53%),
+    radial-gradient(ellipse at 12% 74%, #0e43a44d, transparent 44%),
+    radial-gradient(ellipse at 87% 67%, #5a2a8640, transparent 45%),
+    linear-gradient(180deg, #030e22, #05142a 65%, #040d20);
 }
-.ops-map-header {
+.ops-map::before {
+  content: "";
   position: absolute;
-  inset: 14px 16px auto 20px;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  pointer-events: none;
+  inset: 0;
+  background:
+    radial-gradient(circle at center, #9ddcff70 0 .9px, transparent 1.45px) 0 0/68px 36px,
+    linear-gradient(28deg, transparent 49%, #60b8ff25 50%, transparent 51%) 0 0/68px 36px,
+    linear-gradient(-28deg, transparent 49%, #60b8ff25 50%, transparent 51%) 0 0/68px 36px;
+  mask-image: linear-gradient(transparent, #0007 22%, #000c 66%, transparent);
 }
 .ops-console :is(h2, h3) { color: #f1f7ff; display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 14px; }
 .ops-console :is(h2, h3) svg { color: var(--ice); }
-.ops-motion {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--rule);
-  color: #c4daf2;
-  background: #142d4770;
-  border-radius: 50%;
-  pointer-events: auto;
-  cursor: pointer;
+.geo-nav button.ops-motion {
+  margin-inline-start: auto;
+  height: 31px;
+  padding: 0 10px;
+  border: 1px solid #addcff36;
+  border-radius: 8px;
+  color: #d1e6ff;
+  background: #7cb9ff0d;
+  font-size: 12px;
+  font-weight: 500;
 }
-.ops-motion:hover { background: #264562; }
-.ops-stage { position: relative; width: min(100%, 700px); aspect-ratio: 640/350; }
+.geo-nav button.ops-motion svg { width: 14px; height: 14px; }
+.geo-nav .ops-motion:hover { background: #58bef321; color: #89efff; }
+.ops-stage { position: relative; width: min(100%, 824px); aspect-ratio: 640/374; container: stage / inline-size; }
 .ops-stage canvas, .ops-network { width: 100%; height: 100%; position: absolute; inset: 0; pointer-events: none; }
+.ops-traces { fill: none; stroke: #61adf6; stroke-width: 1; opacity: .18; }
+.ops-traces circle { fill: #87dcff; }
 .ops-lane { fill: none; stroke: currentColor; stroke-linejoin: round; }
-.ops-lane.ops-idle { stroke-dasharray: 5 7; opacity: .5; }
+.ops-lane.ops-ok { filter: drop-shadow(0 0 4px #00dcffb0); }
+.ops-lane.ops-idle { stroke-dasharray: 5 6; opacity: .46; }
 .ops-lane.ops-error { stroke-dasharray: 9 4; }
 .ops-signal {
-  stroke: #edffff;
+  stroke: #f2ffff;
   stroke-linecap: round;
-  stroke-dasharray: 10 215;
-  filter: drop-shadow(0 0 5px #55ffed);
-  animation: ops-travel 2.7s linear infinite;
+  stroke-dasharray: 11 111;
+  filter: drop-shadow(0 0 4px #83fff9);
+  animation: ops-travel 1.5s linear infinite;
 }
-.ops-lane:last-child .ops-signal { animation-direction: reverse; animation-delay: -.8s; }
-@keyframes ops-travel { to { stroke-dashoffset: -225; } }
+.ops-network > g:nth-of-type(2) .ops-signal { animation-direction: reverse; animation-delay: -.7s; }
+@keyframes ops-travel { to { stroke-dashoffset: -122; } }
+.ops-nodes { --accent: #49f5f2; }
+.ops-postgres { --accent: #5dc2ff; }
+.ops-redis { --accent: #fd83a6; }
+.ops-redis.ops-idle { --accent: #d18ad4; }
+.ops-orbit.ops-error, .ops-object.ops-error { --accent: var(--light); }
+.ops-orbit circle {
+  stroke: var(--accent);
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: .34;
+  stroke-dasharray: 26 8 3 83;
+  animation: ops-rotate 12s linear infinite;
+}
+.ops-orbit[data-selected="true"] circle {
+  stroke-width: 2.8;
+  opacity: .9;
+  filter: drop-shadow(0 0 5px var(--accent));
+}
+.ops-orbit.ops-idle:not([data-selected="true"]) circle { animation: none; }
+@keyframes ops-rotate { to { stroke-dashoffset: -360; } }
 .ops-object {
   position: absolute;
-  width: 32%;
-  top: 34%;
-  height: 64%;
+  width: 33%;
+  top: 36%;
+  bottom: 0;
   display: flex;
   justify-content: center;
-  align-items: flex-end;
-  border-radius: 20px;
+  align-items: flex-start;
+  padding-top: 29%;
+  border-radius: 18px;
   cursor: pointer;
 }
-.ops-object.ops-nodes { left: 34%; top: 4%; height: 65%; }
-.ops-object.ops-postgres { left: 2.75%; }
-.ops-object.ops-redis { right: 2.75%; }
+.ops-object.ops-nodes { left: 33.5%; top: 0; bottom: 29%; padding-top: 35%; }
+.ops-object.ops-postgres { left: 1%; }
+.ops-object.ops-redis { right: 1%; }
 .ops-tag {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
   justify-content: center;
-  column-gap: 8px;
+  column-gap: 10px;
   max-width: 100%;
-  padding: 6px 10px;
-  background: #0a192de8;
+  padding: 7px 12px;
+  background: linear-gradient(120deg, #10233eef, #081328f5);
   border-radius: 10px;
-  box-shadow: 0 5px 12px #0003;
-  border: 1px solid #ffffff26;
-  font-size: 12px;
-  line-height: 1.45;
+  box-shadow: 0 6px 14px #01081b52, inset 0 1px #ffffff08;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  font-size: clamp(12px, 2.05cqw, 14px);
+  line-height: 1.4;
   font-weight: 500;
-  transition: border-color .2s, background-color .2s;
+  transition: border-color .2s, background .2s, box-shadow .2s;
 }
-.ops-tag > span { color: #e3efff; display: flex; align-items: center; gap: 6px; }
+.ops-tag > span { color: #ebf5ff; display: flex; align-items: center; gap: 7px; font-weight: 600; }
 .ops-tag strong { white-space: nowrap; font-weight: 600; }
-.ops-tag i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--light);
-  box-shadow: 0 0 8px var(--light);
+.ops-tag i { width: 6px; height: 6px; border-radius: 50%; background: var(--light); box-shadow: 0 0 8px var(--light); }
+.ops-idle .ops-tag i { box-shadow: none; }
+.ops-object[aria-pressed="true"] .ops-tag, .ops-object:hover .ops-tag {
+  border-color: color-mix(in srgb, var(--accent) 80%, transparent);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 18%, #071931), #071329);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--accent) 16%, transparent), inset 0 1px #ffffff1f;
 }
-.ops-object[aria-pressed="true"] .ops-tag,
-.ops-object:hover .ops-tag { border-color: var(--light); background: #132944; }
-.ops-object[aria-pressed="true"] .ops-tag { box-shadow: 0 0 18px color-mix(in srgb, var(--light) 16%, transparent); }
 .ops-object.ops-error .ops-tag i { animation: ops-beacon 1.8s ease-out infinite; }
 @keyframes ops-beacon {
   0% { box-shadow: 0 0 0 0 #ff697ba8; }
   85%,100% { box-shadow: 0 0 0 6px #ff697b00; }
 }
 .ops-map[data-paused="true"] * { animation-play-state: paused; }
+@container stage (max-width: 540px) {
+  .ops-tag { flex-direction: column; font-size: 11px; padding: 5px 8px; gap: 2px; }
+  .ops-tag > span { gap: 5px; }
+  .ops-object { bottom: -24px; }
+  .ops-object.ops-nodes { bottom: 12%; }
+}
+@container stage (max-width: 339px) {
+  .ops-tag { font-size: 10px; padding-inline: 4px; }
+}
 .ops-inspector {
   min-width: 0;
   border-inline-start: 1px solid var(--rule);
@@ -196,7 +228,12 @@
 }
 .ops-bars span { width: calc(5% - 4px); background: var(--cool); border-radius: 2px 2px 0 0; }
 .ops-bars span[data-missing="true"] { background: #7891aa; }
-.ops-empty { display: grid; place-items: center; gap: 12px; padding: 30px 0; color: var(--dim); }
+.ops-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; padding: 22px 0; color: var(--dim); }
+.ops-empty-icon { display: grid; place-items: center; width: 46px; height: 46px; flex-shrink: 0; border-radius: 14px; border: 1px solid #5edeff40; color: #75e5ff; background: linear-gradient(135deg, #104967, #132849); }
+.ops-empty h3 { justify-content: center; }
+.ops-empty p { margin-top: 3px; font-size: 12px; }
+.ops-empty a { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid #78bfff47; border-radius: 8px; background: #1d5f9730; }
+.ops-empty a:hover { color: #fff; background: #275780; }
 .ops-summary { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--rule); }
 .ops-summary a { display: grid; gap: 4px; padding: 17px 24px; }
 .ops-summary a:hover { background: #ffffff08; }
@@ -215,19 +252,15 @@
 .ops-filter[aria-pressed="true"] { color: var(--brand); border-color: var(--brand); background: var(--brand-soft); }
 @container overview (max-width: 890px) {
   .ops-overview { grid-template-columns: 1fr; }
-  .ops-stage { width: min(100%, 580px); }
+  .ops-overview .ops-empty { flex-direction: row; text-align: start; padding: 0; }
+  .ops-overview .ops-empty h3 { justify-content: start; }
+  .ops-overview .ops-empty a { margin-inline-start: auto; }
   .ops-inspector { border-inline-start: none; border-top: 1px solid var(--rule); padding: 20px; }
   .ops-summary a { padding: 14px; }
 }
 @container overview (max-width: 560px) {
-  .ops-map { padding: 23px 0 12px; }
-  .ops-map-header { inset: 8px 12px auto 15px; }
+  .ops-map { padding: 6px 0 28px; }
   .ops-console h2 { font-size: 12px; }
-  .ops-stage { margin-bottom: 14px; }
-  .ops-object { height: 73%; }
-  .ops-object.ops-nodes { height: 75%; }
-  .ops-tag { flex-direction: column; font-size: 11px; padding: 4px 6px; }
-  .ops-tag > span { gap: 4px; }
   .ops-summary { grid-template-columns: 1fr 1fr; }
   .ops-summary a:nth-child(3) { border-inline-start: none; }
   .ops-summary a:nth-child(n+3) { border-top: 1px solid var(--rule); }
@@ -235,7 +268,14 @@
   .ops-inspector { padding: 16px; }
   .ops-meters { gap: 10px; margin: 4px 0 6px; }
 }
+@container overview (max-width: 430px) {
+  .geo-nav .ops-motion span { display: none; }
+  .geo-nav button.ops-motion svg { display: block; }
+  .ops-overview .ops-empty { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; }
+  .ops-overview .ops-empty a { grid-column: 2; margin: 0; justify-self: start; padding: 0; background: transparent; border: none; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .ops-motion { display: none; }
-  .ops-console * { transition: none; animation: none; }
+  .geo-nav button.ops-motion { display: none; }
+  .ops-console * { transition: none; }
+  .ops-map .ops-orbit circle, .ops-map .ops-object.ops-error .ops-tag i, .ops-map .ops-signal { animation: none; }
 }

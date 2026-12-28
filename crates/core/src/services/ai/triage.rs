@@ -108,7 +108,7 @@ pub(super) fn parse_model(raw: &str) -> AppResult<Response> {
     })
 }
 
-fn local(ticket_id: i64, message_id: i64, subject: &str, latest: &str) -> TicketDraft {
+pub(super) fn local(ticket_id: i64, message_id: i64, subject: &str, latest: &str) -> TicketDraft {
     let text = format!("{subject} {latest}").to_lowercase();
     let rule = RULES
         .iter()

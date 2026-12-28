@@ -163,6 +163,12 @@ const profileRoute = createRoute({
   component: lazyRouteComponent(() => import('@/pages/ProfilePage'), 'ProfilePage'),
 });
 
+const membershipRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/membership',
+  component: lazyRouteComponent(() => import('@/pages/MembershipPage'), 'MembershipPage'),
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
@@ -181,6 +187,7 @@ const routeTree = rootRoute.addChildren([
     knowledgeRoute,
     aiRoute,
     profileRoute,
+    membershipRoute,
   ]),
 ]);
 

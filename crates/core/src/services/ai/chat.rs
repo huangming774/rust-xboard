@@ -143,7 +143,15 @@ impl AiService {
         .bind(session_id)
         .fetch_all(&self.db)
         .await?;
-        Ok(rows.into_iter().map(AiMessageDto::from).collect())
+        let ids: Vec<_> = rows.iter().map(|m| m.id).collect();
+        let mut feedback: std::collections::HashMap<_, _> = sqlx::query_as::<_, super::AnswerFeedback>(
+            "SELECT message_id, helpful, resolved, comment FROM v2_ai_feedback WHERE message_id = ANY($1)"
+        ).bind(ids).fetch_all(&self.db).await?.into_iter().map(|f| (f.message_id, f)).collect();
+        Ok(rows.into_iter().map(|row| {
+            let mut dto = AiMessageDto::from(row);
+            dto.feedback = feedback.remove(&dto.id);
+            dto
+        }).collect())
     }
 
     pub async fn delete_session(

@@ -100,6 +100,8 @@ async fn fixture_with_gate(
                 }
                 let answer = if data.contains("工单客服") {
                     r#"{"category":"连接故障","summary":"安卓连接超时","draft":"您好，请检查网络并重试。"}"#
+                } else if data.contains("待审核的中文帮助教程") {
+                    "先检查设备时间，再尝试更新订阅。"
                 } else if data.contains("运营分析员") {
                     "建议核对套餐销量。"
                 } else {
@@ -323,6 +325,185 @@ async fn scheduled_and_manual_support_are_private_and_idempotent(db: PgPool) -> 
         })
         .await?;
     assert!(refreshed.item.unwrap().by_model);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "uses a temporary PostgreSQL database and loopback model"]
+async fn desk_privacy_reviews_and_operations(db: PgPool) -> anyhow::Result<()> {
+    use xboard_core::services::{
+        ai::{AnswerFeedback, HandoffRequest, OperationsQuestion, ReviewRequest},
+        node_registry::NodeRegistry,
+    };
+    let (ai, mut calls) = fixture(&db).await?;
+    let nodes = NodeRegistry::new();
+    sqlx::raw_sql(r#"
+        INSERT INTO v2_server_group(name) VALUES('test');
+        UPDATE v2_user SET plan_id=1, group_id=1, transfer_enable=500, u=50, d=30 WHERE id=1;
+        INSERT INTO v2_server(type,name,host,port,server_port,show,group_ids)
+          VALUES('vmess','private-node','local','443',443,true,'["1"]'),
+                ('vmess','other-group','local','443',443,true,'[2]');
+        INSERT INTO v2_server_runtime_state(server_id,last_check_at) VALUES(1,extract(epoch from now())::bigint);
+        INSERT INTO v2_node_expense(server_id,server_name,booked_on,amount)
+          VALUES(1,'private-node',(now() AT TIME ZONE 'UTC')::date,535);
+    "#).execute(&db).await?;
+    let check = ai.connection_check(1, &nodes).await?;
+    assert_eq!(
+        (check.visible_nodes, check.online_nodes),
+        (Some(1), Some(1))
+    );
+    assert_eq!(check.remaining_bytes, 420);
+    sqlx::query("UPDATE v2_user SET d=500 WHERE id=1")
+        .execute(&db)
+        .await?;
+    assert_eq!(ai.connection_check(1, &nodes).await?.visible_nodes, None);
+    let session = ai
+        .create_session(1, &AiSessionCreateRequest::default())
+        .await?;
+    sqlx::query("INSERT INTO v2_ai_message(session_id,role,content,status) VALUES($1,'user','连接超时 me@example.test','completed')")
+        .bind(session.id).execute(&db).await?;
+    sqlx::query("INSERT INTO v2_ai_message(session_id,reply_to_message_id,role,content,status) VALUES($1,1,'assistant','尝试更新 https://example.test/private','completed')")
+        .bind(session.id).execute(&db).await?;
+    let mut vote = AnswerFeedback {
+        message_id: 2,
+        helpful: Some(false),
+        resolved: Some(false),
+        comment: "错误答案".into(),
+    };
+    assert!(ai.rate_answer(2, vote.clone()).await.is_err());
+    assert!(
+        ai.rate_answer(
+            1,
+            AnswerFeedback {
+                message_id: 1,
+                ..vote.clone()
+            }
+        )
+        .await
+        .is_err()
+    );
+    assert!(
+        ai.handoff_preview(2, HandoffRequest { message_id: 2 })
+            .await
+            .is_err()
+    );
+    let preview = ai
+        .handoff_preview(1, HandoffRequest { message_id: 2 })
+        .await?;
+    assert!(!preview.message.contains("example.test"));
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM v2_ticket")
+            .fetch_one(&db)
+            .await?,
+        2
+    );
+    ai.rate_answer(1, vote.clone()).await?;
+    ai.rate_answer(1, vote.clone()).await?;
+    assert!(ai.list_messages(1, session.id).await?[1].feedback.is_some());
+    let report = ai.feedback_report(1).await?;
+    assert_eq!(
+        (report.unsolved, report.pending, report.dislikes),
+        (1, 1, 1)
+    );
+    assert!(!report.cases[0].question.contains('@'));
+    assert!(!report.cases[0].answer.contains("private"));
+    let review = |revision| ReviewRequest {
+        message_id: 2,
+        revision,
+    };
+    ai.draft_guide(review(1)).await?;
+    assert!(!calls.recv().await.unwrap().contains("example.test"));
+    assert!(ai.draft_guide(review(1)).await.is_err());
+    let id = ai.feedback_report(1).await?.cases[0].knowledge_id.unwrap();
+    assert!(
+        !sqlx::query_scalar::<_, bool>("SELECT show FROM v2_knowledge WHERE id=$1")
+            .bind(id)
+            .fetch_one(&db)
+            .await?
+    );
+    ai.review_feedback(review(2)).await?;
+    assert_eq!(ai.feedback_report(1).await?.pending, 0);
+    vote.resolved = Some(true);
+    vote.helpful = Some(true);
+    ai.rate_answer(1, vote).await?;
+    let report = ai.feedback_report(1).await?;
+    assert_eq!((report.total_cases, report.solved, report.likes), (0, 1, 1));
+    assert!(ai.review_feedback(review(2)).await.is_err());
+    let result = ai
+        .operations_question(
+            OperationsQuestion {
+                question: "近7天的营收、服务器成本和异常节点 raw-secret".into(),
+                explain: true,
+            },
+            &nodes,
+        )
+        .await?;
+    assert!(result.facts.contains("5.35") && result.facts.contains("营收"));
+    assert!(result.analysis.is_some());
+    let prompt = calls.recv().await.unwrap();
+    assert!(!prompt.contains("raw-secret") && !prompt.contains("private-node"));
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "uses a temporary PostgreSQL database and loopback model"]
+async fn guides_require_opt_in_and_distinct_users(db: PgPool) -> anyhow::Result<()> {
+    let (ai, mut calls) = fixture(&db).await?;
+    sqlx::query("INSERT INTO v2_user(email,password,uuid,token) VALUES('other@example.test','unused',gen_random_uuid(),'another-secret')")
+        .execute(&db).await?;
+    for user in [1, 1, 2] {
+        let session = ai
+            .create_session(user, &AiSessionCreateRequest::default())
+            .await?;
+        let question: i64 = sqlx::query_scalar(
+            "INSERT INTO v2_ai_message(session_id,role,content,status)
+            VALUES($1,'user','怎样重置订阅','completed') RETURNING id",
+        )
+        .bind(session.id)
+        .fetch_one(&db)
+        .await?;
+        let answer: i64 = sqlx::query_scalar(
+            "INSERT INTO v2_ai_message(session_id,role,content,status,reply_to_message_id)
+            VALUES($1,'assistant','尝试更新','completed',$2) RETURNING id",
+        )
+        .bind(session.id)
+        .bind(question)
+        .fetch_one(&db)
+        .await?;
+        sqlx::query("INSERT INTO v2_ai_feedback(message_id,resolved) VALUES($1,false)")
+            .bind(answer)
+            .execute(&db)
+            .await?;
+    }
+    ai.support_tick(Utc::now()).await?;
+    assert!(calls.try_recv().is_err());
+    ai.save_settings(&AiSettings {
+        auto_guide_drafts: true,
+        ..ai.get_settings().await?
+    })
+    .await?;
+    sqlx::query("UPDATE v2_ai_feedback SET resolved=true WHERE message_id=6")
+        .execute(&db)
+        .await?;
+    ai.support_tick(Utc::now()).await?;
+    assert!(calls.try_recv().is_err());
+    sqlx::query("UPDATE v2_ai_feedback SET resolved=false WHERE message_id=6")
+        .execute(&db)
+        .await?;
+    ai.support_tick(Utc::now()).await?;
+    assert!(calls.try_recv()?.contains("怎样重置订阅"));
+    ai.support_tick(Utc::now()).await?;
+    assert!(calls.try_recv().is_err());
+    let report = ai.feedback_report(1).await?;
+    assert_eq!(report.cases[0].frequency, 3);
+    assert_eq!(
+        report
+            .cases
+            .iter()
+            .filter(|case| case.knowledge_id.is_some())
+            .count(),
+        1
+    );
     Ok(())
 }
 

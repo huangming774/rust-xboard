@@ -275,6 +275,7 @@ impl AiService {
         let defaults = AiSettings::default();
         Ok(AiSettings {
             auto_ticket_drafts: self.settings.get_bool("ai_auto_ticket_drafts",false).await?,
+            auto_guide_drafts: self.settings.get_bool("ai_auto_guide_drafts",false).await?,
             auto_digest_analysis: self.settings.get_bool("ai_auto_digest_analysis",false).await?,
             enabled: self
                 .settings
@@ -324,6 +325,7 @@ impl AiService {
         let values = HashMap::from([
             ("ai_enable".into(), json!(settings.enabled)),
             ("ai_auto_ticket_drafts".into(), json!(settings.auto_ticket_drafts)),
+            ("ai_auto_guide_drafts".into(), json!(settings.auto_guide_drafts)),
             ("ai_auto_digest_analysis".into(), json!(settings.auto_digest_analysis)),
             (
                 "ai_user_daily_token_quota".into(),

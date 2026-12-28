@@ -4,6 +4,7 @@ import type { Schemas } from '@/api/client';
 import { formatCents, parseYuanToCents, type PlanPeriodKey } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/providers/i18n';
+import { ConnectionTest } from './ServiceDesk';
 
 export interface SupportForm {
   mode: Schemas['SupportMode'];
@@ -56,7 +57,8 @@ export function supportRequest(form: SupportForm, language: string): Schemas['Su
 
 const field = 'mt-1 block h-9 min-w-0 w-full rounded-xl border border-[var(--ai-border)] bg-[var(--ai-surface)] px-2 text-[14px] text-[var(--ai-fg)] focus-visible:outline-[var(--ai-accent)]';
 
-export function SupportTools({ value, change, disabled, symbol }: {
+export function SupportTools({ value, change, disabled, symbol, insert }: {
+  insert: (text: string) => void;
   value: SupportForm; change: (next: SupportForm) => void; disabled: boolean; symbol: string;
 }) {
   const { t } = useI18n();
@@ -72,6 +74,7 @@ export function SupportTools({ value, change, disabled, symbol }: {
             <Icon className="hidden size-3.5 sm:block" aria-hidden="true" />{t('ai.help.' + mode)}
           </button>
         ))}
+        <ConnectionTest insert={insert} />
       </div>
       {value.mode === 'guide' && (
         <div className="mt-3 flex flex-wrap gap-1.5">

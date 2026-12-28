@@ -57,6 +57,7 @@
 - [x] `v2_traffic_reset_logs` (`TrafficResetLog.php` — 用户流量重置流水表)
 - [x] [运营数据与节点巡检](../migrations/20261223000001_business_operations.sql) · 记录节点成本、续费、故障和在线观测，归档节点每日流量。
 - [x] [智能客服](../migrations/20261224000001_ai_support.sql) · 为会话保留咨询上下文和引用，增加工单草稿、运营摘要及后台模型用量记录。
+- [x] [客服质量与运维助手](AI_SUPPORT.md) · 故障自检、转人工确认、逐条评价和解决率、未解决问题归组、隐藏教程草稿审核、节点与经营数据问答。
 - [x] [知识库混合检索](../migrations/20261225000001_ai_rag.sql) · 保存检索配置和文章索引进度。应用库启用 `vector` 扩展后可初始化向量片段表。
 
 ---
@@ -375,3 +376,7 @@
 - [x] [故障时间线](OPS_RAG_DEVELOPMENT.md#2-故障时间线) · 按故障时间查询历史负载和带宽，标出异常与恢复。
 - [x] [独立健康监控](OPS_RAG_DEVELOPMENT.md#3-独立健康监控) · 在面板之外探测 API 与 PostgreSQL 并发送通知。
 - [x] [RAG 检索调试](OPS_RAG_DEVELOPMENT.md#4-rag-检索调试) · 查看教程片段、两路排名、融合分数和回退原因。
+
+## 十七、全球节点地图（未发布）
+
+- [x] [三维地球与节点负载](OPERATIONS.md#全球节点地图) · 城市名识别、管理员标记、同地聚合、故障脉冲、带宽飞线与全屏演示。需应用 [节点坐标迁移](../migrations/20261226000004_node_map_locations.sql)。

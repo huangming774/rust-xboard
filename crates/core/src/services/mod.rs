@@ -10,6 +10,7 @@ pub mod guest;
 pub mod insights;
 pub mod monitoring;
 pub mod mail;
+pub mod membership;
 pub mod node_registry;
 pub mod order;
 pub mod passport;

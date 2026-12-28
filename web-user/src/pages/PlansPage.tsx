@@ -551,16 +551,25 @@ export function PlansPage() {
                   [
                     ['plan.couponLabel', quote.coupon_discount],
                     ['plan.memberDiscount', quote.member_discount],
+                    ['plan.tierDiscount', quote.tier_discount],
                     ['order.surplusDeducted', quote.surplus_amount],
                     ['order.balanceDeducted', quote.balance_amount],
                   ] as const
                 ).map(([label, amount]) =>
                   amount && amount > 0 ? (
                     <div key={label} className="flex items-center justify-between text-success">
-                      <span>{t(label)}</span>
+                      <span>
+                        {t(label)}
+                        {label === 'plan.tierDiscount' && quote.tier_name ? ` · ${quote.tier_name}` : ''}
+                      </span>
                       <span>{formatCents(-amount, currencySymbol)}</span>
                     </div>
                   ) : null,
+                )}
+                {quote.renewal_bonus_gb > 0 && (
+                  <p className="xb-renewal-bonus text-xs font-semibold">
+                    🎁 {t('plan.renewalBonus', { gb: quote.renewal_bonus_gb })}
+                  </p>
                 )}
                 {!!quote.surplus_credit && (
                   <p className="text-xs text-brand">

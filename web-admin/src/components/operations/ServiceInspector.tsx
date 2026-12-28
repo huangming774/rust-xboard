@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { ArrowDownLeft, ArrowUpRight, ChevronDown, Cpu, Database, HardDrive, Layers3, MemoryStick, Server } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronRight, Cpu, Database, HardDrive, Layers3, MemoryStick, Server } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Schemas } from '@/api/client';
 import { formatBytes } from '@/lib/format';
@@ -23,14 +23,18 @@ function Meter({ value }: { value?: number | null }) {
   </div>;
 }
 
-function NodeLoad({ data, node, chooseNode }: Props) {
-  const nodes = data.details?.nodes;
+export function NodeLoad({ nodes, node, chooseNode, pending }: Pick<Props, 'node' | 'chooseNode'> & {
+  nodes?: Schemas['LiveNode'][]; pending: boolean;
+}) {
   if (!node || !nodes) return <div className="ops-empty">
-    <Server size={26} /><h3>{nodes ? '暂无启用的节点' : '暂时无法读取节点'}</h3>
-    {nodes ? <Link to="/nodes">前往节点管理</Link> : <p>请检查 PostgreSQL 连接。</p>}
+    <div className="ops-empty-icon"><Server size={22} /></div>
+    <div>
+      <h3>{nodes ? '暂无启用的节点' : '暂时无法读取节点'}</h3>
+      <p>{nodes ? '启用节点后可查看负载和带宽' : '请检查 PostgreSQL 连接。'}</p>
+    </div>
+    {nodes && <Link to="/nodes">前往节点管理<ChevronRight size={14} /></Link>}
   </div>;
   const fresh = freshLoad(node, Date.now() / 1000);
-  const pending = !!data.details?.incidents.some((i) => i.server_id === node.id && !i.closed_at);
   return <>
     <div className="ops-line">
       <h3><Server size={16} />节点负载</h3>
@@ -96,7 +100,8 @@ export function ServiceInspector(props: Props) {
   const busy = Math.max(0, data.pool_size - data.pool_idle);
   return (
     <section id="ops-inspector" className="ops-inspector" aria-label="服务详情">
-      {selected === 'nodes' ? <NodeLoad {...props} /> : <>
+      {selected === 'nodes' ? <NodeLoad {...props} nodes={data.details?.nodes}
+        pending={!!data.details?.incidents.some((i) => i.server_id === props.node?.id && !i.closed_at)} /> : <>
         <div className="ops-line">
           <h3>{pg ? <Database size={17} /> : <Layers3 size={17} />}
             {pg ? 'PostgreSQL' : data.redis_cluster ? 'Redis Cluster' : 'Redis'}

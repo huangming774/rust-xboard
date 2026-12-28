@@ -11,6 +11,7 @@ use futures_util::stream;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use xboard_core::services::ai::{
+    AnswerFeedback, HandoffPreview, HandoffRequest, ConnectionCheck,
     AiMessageDto, AiPublicConfig, AiSendRequest, AiSessionCreateRequest, AiSessionDeleteRequest,
     AiSessionDto, AiSessionQuery, AiStreamEvent,
 };
@@ -147,8 +148,45 @@ pub async fn ai_message_send(
     Ok(response)
 }
 
+#[utoipa::path(get,path="/api/v1/user/ai/diagnosis",tag="AiAssistant",
+    security(("bearer_auth"=[])),
+    responses((status=200,description="Check subscription, traffic and node availability",body=ApiEnvelope<ConnectionCheck>)))]
+pub async fn connection_check(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+) -> ApiResult<Json<ApiEnvelope<ConnectionCheck>>> {
+    Ok(ApiEnvelope::success(state.ai_service()?.connection_check(user.id,&state.runtime()?.node_registry).await?))
+}
+
+#[utoipa::path(post,path="/api/v1/user/ai/handoff",tag="AiAssistant",
+    security(("bearer_auth"=[])),
+    request_body=HandoffRequest,
+    responses((status=200,description="Preview an editable ticket without submitting",body=ApiEnvelope<HandoffPreview>)))]
+pub async fn handoff_preview(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    FlexibleBody(req): FlexibleBody<HandoffRequest>,
+) -> ApiResult<Json<ApiEnvelope<HandoffPreview>>> {
+    Ok(ApiEnvelope::success(state.ai_service()?.handoff_preview(user.id,req).await?))
+}
+
+#[utoipa::path(post,path="/api/v1/user/ai/feedback",tag="AiAssistant",
+    security(("bearer_auth"=[])),
+    request_body=AnswerFeedback,
+    responses((status=200,description="Rate a completed answer",body=ApiEnvelope<AnswerFeedback>)))]
+pub async fn rate_answer(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    FlexibleBody(req): FlexibleBody<AnswerFeedback>,
+) -> ApiResult<Json<ApiEnvelope<AnswerFeedback>>> {
+    Ok(ApiEnvelope::success(state.ai_service()?.rate_answer(user.id,req).await?))
+}
+
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
+        .routes(routes!(connection_check))
+        .routes(routes!(handoff_preview))
+        .routes(routes!(rate_answer))
         .routes(routes!(ai_config))
         .routes(routes!(ai_session_create))
         .routes(routes!(ai_session_fetch))

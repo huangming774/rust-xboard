@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Activity, BellRing, CheckCircle2, ChevronRight, HardDrive, RefreshCw, TriangleAlert } from 'lucide-react';
+import { OperationsAssistant } from '@/components/operations/OperationsAssistant';
+import { Activity, BellRing, Boxes, CheckCircle2, ChevronRight, Globe2, HardDrive, Pause, Play, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { adminPathParams, apiClient, type Schemas, unwrapEnvelope } from '@/api/client';
 import { Panel, ReadError, Table } from '@/components/Centre';
@@ -8,12 +9,14 @@ import { IncidentDrawer } from '@/components/operations/IncidentDrawer';
 import { ServiceInspector } from '@/components/operations/ServiceInspector';
 import { ServiceMap } from '@/components/operations/ServiceMap';
 import '@/components/operations/operations.css';
+import { GlobePanel } from '@/components/operations/globe/GlobePanel';
 import { Button } from '@/components/ui/button';
 import { SegmentedControl } from '@/components/ui/controls';
 import { SearchField } from '@/components/ui/input';
 import { AdminKpiGridSkeleton } from '@/components/ui/skeleton';
 import { useConfirm } from '@/components/ui/useConfirm';
 import { formatBytes } from '@/lib/format';
+import { locate } from '@/lib/globe';
 import { freshLoad, incidentChanges, nodeStatus, type IncidentSnapshot, type Service } from '@/lib/operations';
 import { useToast } from '@/providers/toast';
 
@@ -41,6 +44,9 @@ export function OperationsPage() {
   const [keyword, setKeyword] = useState('');
   const [alertsOnly, setAlertsOnly] = useState(false);
   const [service, setService] = useState<Service>('nodes');
+  const [map, setMap] = useState(true);
+  const [paused, setPaused] = useState(false);
+  const [demo, setDemo] = useState(false);
   const [drawer, setDrawer] = useState<Schemas['Incident'] | 'tests'>();
   const [selectedId, setSelectedId] = useState<number>();
   const lastPoll = useRef(0);
@@ -92,9 +98,12 @@ export function OperationsPage() {
   const nodes = allNodes.filter((n) => (!alertsOnly || n.issue || unresolved.has(n.id))
     && n.name.toLowerCase().includes(keyword.trim().toLowerCase()));
   const selected = allNodes.find((n) => n.id === selectedId)
+    ?? (map ? allNodes.find(n => n.issue && locate(n)) ?? allNodes.find(n => n.online && locate(n))
+      ?? allNodes.find(n => locate(n)) : undefined)
     ?? allNodes.find((n) => n.issue && freshLoad(n, now))
     ?? allNodes.find((n) => freshLoad(n, now)) ?? allNodes[0];
   const inspect = (id: number) => {
+    setDemo(false);
     setSelectedId(id);
     setService('nodes');
     document.getElementById('ops-overview')?.scrollIntoView({ block: 'start' });
@@ -107,9 +116,11 @@ export function OperationsPage() {
           <h1 className="text-2xl font-bold tracking-tight">自动化运维中心</h1>
           <p className="mt-1 text-sm text-secondary">每 30 秒刷新{query.dataUpdatedAt ? '，最近更新 ' + new Date(query.dataUpdatedAt).toLocaleTimeString() : ''}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <SegmentedControl aria-label="故障与可用率范围" items={windows} value={days} onValueChange={setDays} />
-          <Button type="button" variant="outline" size="sm" loading={query.isFetching} onClick={() => void query.refetch()}><RefreshCw />刷新</Button>
+        <div className="flex w-full min-w-0 items-center gap-2 min-[615px]:w-[342px]">
+          <SegmentedControl className="w-full flex-1" aria-label="故障与可用率范围" items={windows} value={days} onValueChange={setDays} />
+          <Button type="button" aria-label="刷新" className="shrink-0" variant="outline" size="sm" loading={query.isFetching} onClick={() => void query.refetch()}>
+            <RefreshCw /><span className="max-[370px]:hidden">刷新</span>
+          </Button>
         </div>
       </header>
       {query.isError && <ReadError query={query} />}
@@ -118,10 +129,24 @@ export function OperationsPage() {
         <section id="ops-overview" className="ops-console scroll-mt-5" aria-label="当前运行状态">
           {query.isError && <p role="alert" className="ops-alert">刷新失败，当前展示上次成功获取的数据。</p>}
           {!details && <p role="alert" className="ops-alert">PostgreSQL 探测失败，节点与任务数据暂时不可用。</p>}
-          <div className="ops-overview">
-            <ServiceMap data={data} selected={service} select={setService} />
-            <ServiceInspector data={data} node={selected} chooseNode={setSelectedId} selected={service} updated={query.dataUpdatedAt} />
+          <div className="geo-nav" role="group" aria-label="运维视图">
+            <button type="button" aria-pressed={map} onClick={() => setMap(true)}><Globe2 />全球节点</button>
+            <button type="button" aria-pressed={!map} onClick={() => { setMap(false); setDemo(false); }}><Boxes />服务拓扑</button>
+            {!map && <button type="button" className="ops-motion" onClick={() => setPaused(!paused)}
+              aria-label={paused ? '开启动效' : '暂停动效'} title={paused ? '开启动效' : '暂停动效'}>
+              {paused ? <Play /> : <Pause />}<span>{paused ? '开启动效' : '暂停动效'}</span>
+            </button>}
           </div>
+          {map ? (
+            <GlobePanel nodes={details?.nodes} selected={selected} choose={setSelectedId}
+              incidents={details?.incidents} demo={demo} setDemo={setDemo}
+              updated={query.dataUpdatedAt} stale={query.isError} />
+          ) : (
+            <div className="ops-overview">
+              <ServiceMap data={data} selected={service} select={setService} paused={paused} />
+              <ServiceInspector data={data} node={selected} chooseNode={setSelectedId} selected={service} updated={query.dataUpdatedAt} />
+            </div>
+          )}
           <div className="ops-summary">
             <a href="#node-load" onClick={() => { setAlertsOnly(false); setKeyword(''); }}>
               <span><CheckCircle2 />节点在线</span>
@@ -136,6 +161,7 @@ export function OperationsPage() {
             <a href="#jobs"><span><HardDrive />等待任务</span><b>{details ? queued : '—'} {details && <small className={failures ? 'ops-error' : ''}>失败 {failures}</small>}</b></a>
           </div>
         </section>
+        <OperationsAssistant />
         {details && <>
           {drawer && <IncidentDrawer key={drawer === 'tests' ? drawer : drawer.id} settings={details}
             incident={drawer === 'tests' ? undefined : details.incidents.find((i) => i.id === drawer.id) ?? drawer}
@@ -192,7 +218,7 @@ export function OperationsPage() {
                         <div key={label} className="grid gap-2"><span>{label}</span>{fresh ? <Usage value={value} /> : '—'}</div>)}
                     </div>
                     <p className="text-xs">{node.averaged ? '节点均速' : '机器带宽'}　↓ {rate(node.rx)}　↑ {rate(node.tx)}</p>
-                    <button className="mt-2 py-1 text-xs text-brand" type="button" onClick={() => inspect(node.id)}>在拓扑中查看</button>
+                    <button className="mt-2 py-1 text-xs text-brand" type="button" onClick={() => inspect(node.id)}>{map ? '在地图中查看' : '在拓扑中查看'}</button>
                   </details>
                 );
               })}
@@ -203,7 +229,7 @@ export function OperationsPage() {
               {nodes.map((n) => {
                 const samples = uptime.get(n.id);
                 const fresh = freshLoad(n, now);
-                return <tr key={n.id} className={selected?.id === n.id && service === 'nodes' ? 'bg-brand-soft' : ''}>
+                return <tr key={n.id} className={selected?.id === n.id && !demo && (map || service === 'nodes') ? 'bg-brand-soft' : ''}>
                   <td><button type="button" className="font-medium text-brand hover:underline" onClick={() => inspect(n.id)}>{n.name}</button><p className="mt-1 text-xs text-secondary">{age(n.last_seen)}</p></td>
                   <td className={n.issue ? 'text-danger' : n.online && !unresolved.has(n.id) ? 'text-success' : 'text-warning'}>{nodeStatus(n, unresolved.has(n.id))}</td>
                   <td>{fresh ? <Usage value={n.cpu} /> : '—'}</td><td>{fresh ? <Usage value={n.memory} /> : '—'}</td>

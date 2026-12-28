@@ -4,14 +4,68 @@ pub mod timeline;
 use crate::error::{AppError, AppResult};
 use crate::services::node_registry::NodeRegistry;
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+pub struct NodePosition {
+    pub label: String,
+    pub latitude: f64,
+    pub longitude: f64,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct NodeLocationUpdate {
+    pub server_id: i64,
+    pub position: Option<NodePosition>,
+    pub clear: bool,
+}
+
+pub async fn set_node_location(db: &PgPool, update: NodeLocationUpdate) -> AppResult<bool> {
+    match (update.clear, update.position) {
+        (true, None) => {
+            sqlx::query("DELETE FROM v2_node_map_location WHERE server_id=$1")
+                .bind(update.server_id)
+                .execute(db)
+                .await?;
+        }
+        (false, Some(pos)) => {
+            let label = pos.label.trim();
+            if label.is_empty()
+                || label.chars().count() > 40
+                || label.chars().any(char::is_control)
+                || !(-90.0..=90.0).contains(&pos.latitude)
+                || !(-180.0..=180.0).contains(&pos.longitude)
+            {
+                return Err(AppError::validation("请检查地点名称、纬度和经度"));
+            }
+            let saved = sqlx::query(
+                "INSERT INTO v2_node_map_location(server_id,label,latitude,longitude)
+                 SELECT id,$2,$3,$4 FROM v2_server WHERE id=$1
+                 ON CONFLICT(server_id) DO UPDATE SET label=excluded.label,
+                 latitude=excluded.latitude,longitude=excluded.longitude",
+            )
+            .bind(update.server_id)
+            .bind(label)
+            .bind(pos.latitude)
+            .bind(pos.longitude)
+            .execute(db)
+            .await?;
+            if saved.rows_affected() != 1 {
+                return Err(AppError::validation("节点不存在"));
+            }
+        }
+        _ => return Err(AppError::validation("请选择设置或清除位置")),
+    }
+    Ok(true)
+}
+
 #[derive(Debug, FromRow)]
 struct NodeRow {
     id: i64,
+    location: Option<sqlx::types::Json<NodePosition>>,
     machine_id: Option<i64>,
     name: String,
     created_at: DateTime<Utc>,
@@ -25,6 +79,7 @@ struct NodeRow {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct LiveNode {
     pub id: i64,
+    pub location: Option<NodePosition>,
     pub machine_id: Option<i64>,
     pub load_source: Option<String>,
     pub name: String,
@@ -97,6 +152,7 @@ impl NodeRow {
         };
         LiveNode {
             id: self.id,
+            location: self.location.map(|p| p.0),
             machine_id: self.machine_id,
             load_source,
             name: self.name,
@@ -124,10 +180,11 @@ pub async fn live_nodes(
     // counters. Missing samples and counter resets must not appear as zero bandwidth.
     let rows: Vec<NodeRow> = sqlx::query_as(
         "SELECT s.id,s.name,m.id AS machine_id,s.created_at,greatest(st.last_check_at,st.last_push_at,st.last_load_at) AS seen,
-            st.load_status node_load, m.load_status machine_load,
+            st.load_status node_load, m.load_status machine_load, to_jsonb(loc) AS location,
             (last.uploaded-prev.uploaded)::float8 / nullif(last.push_at-prev.push_at,0) AS mean_rx,
             (last.downloaded-prev.downloaded)::float8 / nullif(last.push_at-prev.push_at,0) AS mean_tx
          FROM v2_server s LEFT JOIN v2_server_runtime_state st ON st.server_id=s.id
+         LEFT JOIN v2_node_map_location loc ON loc.server_id=s.id
          LEFT JOIN v2_server_machine m ON m.id=s.machine_id AND m.is_active
          LEFT JOIN LATERAL (
             SELECT * FROM v2_node_observation WHERE server_id=s.id AND slot >= $1 AND push_at >= $2
@@ -286,6 +343,7 @@ mod tests {
         let now = Utc::now();
         let row = |offset| NodeRow {
             id: 1,
+            location: None,
             machine_id: None,
             name: "test".into(),
             created_at: now,

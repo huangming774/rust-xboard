@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Edit3, Plus, Trash2 } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
+import { useLocation } from '@tanstack/react-router';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
@@ -54,6 +55,7 @@ function parseKnowledgeSingle(raw: unknown): AdminKnowledgeItem | null {
 }
 
 export function ContentPage() {
+  const guideId = Number(useLocation().hash.match(/^guide-(\d+)$/)?.[1] ?? 0);
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -74,6 +76,29 @@ export function ContentPage() {
   const [dTitle, setDTitle] = useState('');
   const [dBody, setDBody] = useState('');
   const [dShow, setDShow] = useState(true);
+
+  useEffect(() => {
+    if (!guideId) return;
+    const controller = new AbortController();
+    void apiClient.GET('/api/v2/{secure_path}/knowledge/fetch', {
+      params: { path: adminPathParams(), query: { id: guideId } },
+      signal: controller.signal,
+    }).then(response => {
+      if (controller.signal.aborted) return;
+      const item = parseKnowledgeSingle(unwrapEnvelope(response));
+      if (!item) throw new Error('找不到该文档');
+      setEditingDocId(item.id);
+      setDLang(item.language);
+      setDCategory(item.category);
+      setDTitle(item.title);
+      setDBody(item.body);
+      setDShow(item.show);
+      setDocOpen(true);
+    }).catch((error: Error) => {
+      if (!controller.signal.aborted) toast.error(error.message);
+    });
+    return () => controller.abort();
+  }, [guideId, toast]);
 
   const noticesQuery = useQuery({
     queryKey: ['admin', 'notices'],
@@ -261,7 +286,7 @@ export function ContentPage() {
         </p>
       </div>
 
-      <Tabs defaultValue="notices" className="space-y-5">
+      <Tabs key={guideId} defaultValue={guideId ? 'knowledge' : 'notices'} className="space-y-5">
         <TabsList>
           <TabsTrigger value="notices">站点公告管理</TabsTrigger>
           <TabsTrigger value="knowledge">使用文档知识库</TabsTrigger>

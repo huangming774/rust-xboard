@@ -3,6 +3,7 @@ use axum::extract::{Path, Query, State};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use xboard_core::services::ai::{
+    FeedbackReport, ReviewRequest, OperationsAnswer, OperationsQuestion,
     AiProviderDto, AiProviderIdRequest, AiProviderSaveRequest, AiProviderTestResult, AiSettings,
     DigestArchive, DigestCadence, DigestRequest, RagDebugRequest, RagDebugResult, RagProbe,
     RagSettings, RagStatus, TicketAssistance, TicketDraftRequest,
@@ -261,8 +262,70 @@ async fn rag_debug(
     Ok(ApiEnvelope::success(result))
 }
 
+#[derive(serde::Deserialize)]
+pub struct FeedbackPage {
+    pub page: Option<u32>,
+}
+
+#[utoipa::path(get,path="/api/v2/{secure_path}/ai/feedback",tag="AdminAi",
+    security(("bearer_auth"=[])),
+    params(("secure_path"=String,Path),("page"=Option<u32>,Query)),
+    responses((status=200,description="Recent support ratings and issues",body=ApiEnvelope<FeedbackReport>)))]
+pub async fn feedback_report(
+    State(state): State<AppState>,
+    Path(_secure_path): Path<String>,
+    AdminUser(_admin): AdminUser,
+    Query(page): Query<FeedbackPage>,
+) -> ApiResult<Json<ApiEnvelope<FeedbackReport>>> {
+    Ok(ApiEnvelope::success(state.ai_service()?.feedback_report(page.page.unwrap_or(1)).await?))
+}
+
+#[utoipa::path(post,path="/api/v2/{secure_path}/ai/feedback/review",tag="AdminAi",
+    security(("bearer_auth"=[])),
+    params(("secure_path"=String,Path)),
+    request_body=ReviewRequest,
+    responses((status=200,description="Mark reviewed feedback",body=ApiEnvelope<bool>)))]
+pub async fn review_feedback(
+    State(state): State<AppState>,
+    Path(_secure_path): Path<String>,
+    AdminUser(_admin): AdminUser,
+    FlexibleBody(req): FlexibleBody<ReviewRequest>,
+) -> ApiResult<Json<ApiEnvelope<bool>>> {
+    Ok(ApiEnvelope::success(state.ai_service()?.review_feedback(req).await?))
+}
+
+#[utoipa::path(post,path="/api/v2/{secure_path}/ai/feedback/guide",tag="AdminAi",
+    security(("bearer_auth"=[])),
+    params(("secure_path"=String,Path)),
+    request_body=ReviewRequest,
+    responses((status=200,description="Generate unpublished help article",body=ApiEnvelope<bool>)))]
+pub async fn draft_guide(
+    State(state): State<AppState>,
+    Path(_secure_path): Path<String>,
+    AdminUser(_admin): AdminUser,
+    FlexibleBody(req): FlexibleBody<ReviewRequest>,
+) -> ApiResult<Json<ApiEnvelope<bool>>> {
+    Ok(ApiEnvelope::success(state.ai_service()?.draft_guide(req).await?))
+}
+
+#[utoipa::path(post,path="/api/v2/{secure_path}/ai/operations",tag="AdminAi",
+    security(("bearer_auth"=[])),
+    params(("secure_path"=String,Path)),
+    request_body=OperationsQuestion,
+    responses((status=200,description="Query live nodes, revenue and booked costs",body=ApiEnvelope<OperationsAnswer>)))]
+pub async fn operations_question(
+    State(state): State<AppState>,
+    Path(_secure_path): Path<String>,
+    AdminUser(_admin): AdminUser,
+    FlexibleBody(req): FlexibleBody<OperationsQuestion>,
+) -> ApiResult<Json<ApiEnvelope<OperationsAnswer>>> {
+    Ok(ApiEnvelope::success(state.ai_service()?.operations_question(req,&state.runtime()?.node_registry).await?))
+}
+
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
+        .routes(routes!(feedback_report))
+        .routes(routes!(review_feedback))
         .routes(routes!(rag_status))
         .routes(routes!(rag_debug))
         .routes(routes!(rag_save))
@@ -283,6 +346,8 @@ pub fn router() -> OpenApiRouter<AppState> {
 /// secure_path verification, audit logging, and concurrency limits.
 pub fn long_running_router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
+        .routes(routes!(draft_guide))
+        .routes(routes!(operations_question))
         .routes(routes!(ai_provider_test))
         .routes(routes!(generate_ticket))
         .routes(routes!(generate_digest))

@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { adminPathParams, apiClient, type Schemas, unwrapEnvelope } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { RagSettingsPanel } from '@/components/RagSettingsPanel';
+import { FeedbackBoard } from '@/components/FeedbackBoard';
 import { Switch } from '@/components/ui/controls';
 import { Input, Select } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -252,6 +253,14 @@ export function AiSettingsPage() {
                 <span className="block text-xs leading-5 text-secondary">为前一日和上一完整周的运营数据生成解读。仅向模型发送汇总指标，结果保存在运营数据中心。</span>
               </span>
             </label>
+            <label className="flex items-start gap-3 md:col-span-2">
+              <Switch aria-label="自动生成教程草稿" checked={!!settings.auto_guide_drafts}
+                onCheckedChange={(enabled) => setSettings((s) => ({ ...s, auto_guide_drafts: enabled }))} />
+              <span className="space-y-1">
+                <span className="block text-sm font-semibold">自动生成教程草稿</span>
+                <span className="block text-xs leading-5 text-secondary">近 30 天至少两位用户对相同问题标为未解决且待核查时，发送脱敏问题给默认模型。草稿默认隐藏，需在知识库审核后发布。</span>
+              </span>
+            </label>
             <p className="text-xs leading-5 text-secondary md:col-span-2">以上开关默认关闭，需同时开启 AI 助手才会自动调用模型。关闭时仍保留本地工单初判和运营摘要。</p>
           </fieldset>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
@@ -328,6 +337,7 @@ export function AiSettingsPage() {
         </form>
       </Glass>
 
+      <FeedbackBoard enabled={!!settingsQuery.data?.enabled} />
       <RagSettingsPanel providers={providersQuery.data ?? []} aiEnabled={!!settingsQuery.data?.enabled} />
 
       <div className="grid items-start gap-5 xl:grid-cols-[22rem_minmax(0,1fr)]">

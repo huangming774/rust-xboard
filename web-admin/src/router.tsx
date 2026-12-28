@@ -78,6 +78,12 @@ const insightsRoute = createRoute({
   component: lazyRouteComponent(() => import('@/pages/InsightsPage'), 'InsightsPage'),
 });
 
+const membershipRoute = createRoute({
+  getParentRoute: () => adminLayoutRoute,
+  path: '/membership',
+  component: lazyRouteComponent(() => import('@/pages/MembershipPage'), 'MembershipPage'),
+});
+
 const operationsRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/operations',
@@ -183,6 +189,7 @@ const routeTree = rootRoute.addChildren([
   adminLayoutRoute.addChildren([
     dashboardRoute,
     insightsRoute,
+    membershipRoute,
     operationsRoute,
     siteBuilderRoute,
     nodesRoute,

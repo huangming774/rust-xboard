@@ -12,7 +12,7 @@ use xboard_core::{
         },
         device::DeviceStateService,
         mail::MailService,
-        monitoring::live_nodes,
+        monitoring::{NodeLocationUpdate, NodePosition, live_nodes, set_node_location},
         node_registry::NodeRegistry,
         order::{OrderPolicyConfig, OrderSaveRequest, OrderStore, PaidOutcome, PgOrderStore},
         server::{MachineStatusReport, ServerNodeService},
@@ -268,6 +268,57 @@ async fn machine(db: &PgPool, registry: NodeRegistry) -> anyhow::Result<ServerNo
         DeviceStateService::from_pg_redis(db.clone(), redis),
         registry,
     ))
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "requires PostgreSQL with CREATE DATABASE"]
+async fn globe_locations_follow_the_node_and_require_an_explicit_clear(
+    db: PgPool,
+) -> anyhow::Result<()> {
+    let registry = NodeRegistry::new();
+    let _service = machine(&db, registry.clone()).await?;
+    let save = |latitude, longitude| NodeLocationUpdate {
+        server_id: 1,
+        clear: false,
+        position: Some(NodePosition {
+            label: "  测试位置  ".into(),
+            latitude,
+            longitude,
+        }),
+    };
+    let nodes = || live_nodes(&db, &registry, Utc::now().timestamp());
+    assert!(nodes().await?[0].location.is_none());
+    set_node_location(&db, save(0., 0.)).await?;
+    set_node_location(&db, save(-33.86, 151.21)).await?;
+    for (lat, lon) in [(91., 0.), (0., -181.), (f64::NAN, 3.)] {
+        assert!(set_node_location(&db, save(lat, lon)).await.is_err());
+    }
+    let mut update = save(0., 0.);
+    update.position = None;
+    assert!(set_node_location(&db, update).await.is_err());
+    let live = nodes().await?;
+    let point = live[0].location.as_ref().unwrap();
+    assert_eq!(point.label, "测试位置");
+    assert_eq!((point.latitude, point.longitude), (-33.86, 151.21));
+    set_node_location(
+        &db,
+        NodeLocationUpdate {
+            server_id: 1,
+            clear: true,
+            position: None,
+        },
+    )
+    .await?;
+    assert!(nodes().await?[0].location.is_none());
+    set_node_location(&db, save(90., 180.)).await?;
+    sqlx::query("DELETE FROM v2_server WHERE id=1")
+        .execute(&db)
+        .await?;
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM v2_node_map_location")
+        .fetch_one(&db)
+        .await?;
+    assert_eq!(count, 0);
+    Ok(())
 }
 
 #[sqlx::test(migrations = "../../migrations")]

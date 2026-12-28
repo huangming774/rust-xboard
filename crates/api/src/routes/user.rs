@@ -1038,6 +1038,7 @@ pub fn user_v1_openapi_router() -> OpenApiRouter<AppState> {
         .routes(routes!(user_get_stripe_public_key))
         .routes(routes!(user_telegram_get_bot_info))
         .merge(super::user_ai::router())
+        .merge(super::member::router())
 }
 
 /// V2 User compatibility router (`app/Http/Routes/V2/UserRoute.php`).

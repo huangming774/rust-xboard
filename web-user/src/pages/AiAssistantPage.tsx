@@ -27,6 +27,7 @@ import {
 import { defaultSupport, userQuestion, supportRequest, SupportTools, SupportLinks } from '@/components/ai/SupportTools';
 import { QueryFailure } from '@/components/QueryFailure';
 import { ThinkingDisclosure } from '@/components/ai/ThinkingDisclosure';
+import { AnswerActions } from '@/components/ai/ServiceDesk';
 import {
   applyStreamDelta,
   applyStreamDone,
@@ -557,7 +558,12 @@ function AiChat() {
           aria-labelledby="ai-input-label"
           className="relative rounded-3xl px-4 pt-3.5 pb-3 focus-within:outline-2 focus-within:outline-[var(--ai-accent)]"
         >
-          <SupportTools value={support} change={setSupport} disabled={sending || createMutation.isPending} symbol={symbol} />
+          <SupportTools value={support} change={setSupport} disabled={sending || createMutation.isPending} symbol={symbol}
+            insert={text => {
+              setSupport(defaultSupport);
+              setDraft(previous => [previous, text].filter(Boolean).join('\n'));
+              requestAnimationFrame(() => textareaRef.current?.focus());
+            }} />
           <label id="ai-input-label" htmlFor="ai-question" className="sr-only">
             {t('ai.inputLabel')}
           </label>
@@ -832,6 +838,9 @@ function AiChat() {
                           </div>
                         )}
 
+                        {message.role === 'assistant' && message.id > 0 && !isStreamingMsg && (
+                          <AnswerActions message={message} />
+                        )}
                         {message.error_code && (
                           <p className="mt-2 text-[13px] text-danger">{message.error_code}</p>
                         )}

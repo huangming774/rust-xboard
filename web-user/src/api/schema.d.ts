@@ -305,6 +305,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/user/ai/diagnosis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["connection_check"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/ai/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rate_answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/ai/handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["handoff_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/ai/message/fetch": {
         parameters: {
             query?: never;
@@ -717,6 +765,54 @@ export interface paths {
         };
         /** `GET /api/v1/user/knowledge/getCategory` — List distinct knowledge base categories. */
         get: operations["knowledge_get_category"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/member/checkin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["member_checkin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/member/leaderboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["member_leaderboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/member/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["member_overview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1140,6 +1236,70 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["generate_digest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/ai/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["feedback_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/ai/feedback/guide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["draft_guide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/ai/feedback/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["review_feedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/ai/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["operations_question"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1956,6 +2116,70 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["mail_template_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/member/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["member_config"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/member/config/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["member_config_save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/member/leaderboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["member_leaderboard_admin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/member/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["member_stats"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3242,6 +3466,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/{secure_path}/system/nodeLocation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["update_node_location"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/{secure_path}/system/operations": {
         parameters: {
             query?: never;
@@ -4061,6 +4301,7 @@ export interface components {
             /** Format: int64 */
             created_at: number;
             error_code?: string | null;
+            feedback?: components["schemas"]["AnswerFeedback"] | null;
             /** Format: int64 */
             id: number;
             model?: string | null;
@@ -4201,6 +4442,7 @@ export interface components {
         };
         AiSettings: {
             auto_digest_analysis?: boolean;
+            auto_guide_drafts?: boolean;
             auto_ticket_drafts?: boolean;
             enabled: boolean;
             /** Format: int64 */
@@ -4276,6 +4518,13 @@ export interface components {
             success_count?: number | null;
             /** Format: int32 */
             target_count?: number | null;
+        };
+        AnswerFeedback: {
+            comment?: string;
+            helpful?: boolean | null;
+            /** Format: int64 */
+            message_id: number;
+            resolved?: boolean | null;
         };
         /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
         ApiEnvelope_AdminOrderDetailDto: {
@@ -4453,6 +4702,7 @@ export interface components {
         ApiEnvelope_AiSettings: {
             data?: {
                 auto_digest_analysis?: boolean;
+                auto_guide_drafts?: boolean;
                 auto_ticket_drafts?: boolean;
                 enabled: boolean;
                 /** Format: int64 */
@@ -4499,6 +4749,19 @@ export interface components {
                 success_count?: number | null;
                 /** Format: int32 */
                 target_count?: number | null;
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_AnswerFeedback: {
+            data?: {
+                comment?: string;
+                helpful?: boolean | null;
+                /** Format: int64 */
+                message_id: number;
+                resolved?: boolean | null;
             };
             error?: unknown;
             message: string;
@@ -4585,8 +4848,48 @@ export interface components {
             status: string;
         };
         /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_CheckinResult: {
+            data?: {
+                /** Format: int32 */
+                best_streak: number;
+                label: string;
+                /** Format: int32 */
+                points: number;
+                /** Format: int32 */
+                prize_index: number;
+                /** Format: int32 */
+                streak: number;
+                /** Format: int64 */
+                total_points: number;
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
         ApiEnvelope_ClientAppVersionResponse: {
             data?: components["schemas"]["ModernAppVersionDto"] | components["schemas"]["LegacyAppVersionDto"];
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_ConnectionCheck: {
+            data?: {
+                advice: string;
+                /** Format: date-time */
+                expires_at?: string | null;
+                /** Format: int64 */
+                online_nodes?: number | null;
+                plan?: string | null;
+                /** Format: int64 */
+                remaining_bytes: number;
+                result: string;
+                /** Format: int64 */
+                total_bytes: number;
+                /** Format: int64 */
+                visible_nodes?: number | null;
+            };
             error?: unknown;
             message: string;
             status: string;
@@ -4655,6 +4958,27 @@ export interface components {
                 page_size: number;
                 /** Format: int64 */
                 total: number;
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_FeedbackReport: {
+            data?: {
+                cases: components["schemas"]["FeedbackCase"][];
+                /** Format: int64 */
+                dislikes: number;
+                /** Format: int64 */
+                likes: number;
+                /** Format: int64 */
+                pending: number;
+                /** Format: int64 */
+                solved: number;
+                /** Format: int64 */
+                total_cases: number;
+                /** Format: int64 */
+                unsolved: number;
             };
             error?: unknown;
             message: string;
@@ -4767,6 +5091,16 @@ export interface components {
             status: string;
         };
         /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_HandoffPreview: {
+            data?: {
+                message: string;
+                subject: string;
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
         ApiEnvelope_HealthStatus: {
             data?: {
                 service: string;
@@ -4808,6 +5142,19 @@ export interface components {
         ApiEnvelope_KnowledgeFetchResponse: {
             data?: components["schemas"]["KnowledgeDto"] | {
                 [key: string]: components["schemas"]["KnowledgeDto"][];
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_Leaderboard: {
+            data?: {
+                entries: components["schemas"]["LeaderboardEntry"][];
+                /** Format: int64 */
+                my_points: number;
+                /** Format: int64 */
+                my_rank?: number | null;
             };
             error?: unknown;
             message: string;
@@ -4856,6 +5203,91 @@ export interface components {
                 reset_time: string;
                 /** Format: int64 */
                 user_id: number;
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_MemberAdminStats: {
+            data?: {
+                /** Format: int64 */
+                checkins_7d: number;
+                /** Format: int64 */
+                checkins_today: number;
+                distribution: components["schemas"]["TierDistribution"][];
+                /** Format: int64 */
+                renewal_bonus_gb_30d: number;
+                /** Format: int64 */
+                tier_discount_30d: number;
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_MemberConfig: {
+            data?: {
+                enabled: boolean;
+                prizes: components["schemas"]["CheckinPrize"][];
+                tiers: components["schemas"]["MemberTier"][];
+                /**
+                 * Format: int32
+                 * @description Hours east of UTC used to decide the check-in day (e.g. 8 for UTC+8).
+                 */
+                utc_offset: number;
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_MemberOverview: {
+            data?: {
+                /** Format: int32 */
+                best_streak: number;
+                checked_in_today: boolean;
+                enabled: boolean;
+                /**
+                 * Format: int64
+                 * @description Paid amount (cents) that leaves the window within the next 30 days.
+                 */
+                expiring_30d: number;
+                month_checkins: components["schemas"]["CheckinDay"][];
+                next_tier?: components["schemas"]["MemberTier"] | null;
+                /** Format: int64 */
+                points: number;
+                prizes: components["schemas"]["PublicPrize"][];
+                /** Format: int64 */
+                rank?: number | null;
+                rewards: components["schemas"]["RenewalReward"][];
+                /**
+                 * Format: int64
+                 * @description Paid amount (cents) in the trailing 365 days.
+                 */
+                spend_12m: number;
+                /** Format: int32 */
+                streak: number;
+                tier?: components["schemas"]["MemberTier"] | null;
+                tiers: components["schemas"]["MemberTier"][];
+                /** Format: date */
+                today: string;
+                /** Format: int32 */
+                today_points?: number | null;
+                /** Format: int32 */
+                total_checkins: number;
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_OperationsAnswer: {
+            data?: {
+                analysis?: string | null;
+                details: string[];
+                facts: string;
+                warning?: string | null;
             };
             error?: unknown;
             message: string;
@@ -4957,10 +5389,21 @@ export interface components {
                 member_discount: number;
                 /** Format: int32 */
                 order_type: number;
+                /**
+                 * Format: int32
+                 * @description Extra traffic granted when this renewal opens.
+                 */
+                renewal_bonus_gb: number;
                 /** Format: int64 */
                 surplus_amount?: number | null;
                 /** Format: int64 */
                 surplus_credit?: number | null;
+                /**
+                 * Format: int64
+                 * @description Membership tier discount (cents), already included in `discount_amount`.
+                 */
+                tier_discount: number;
+                tier_name?: string | null;
                 /** Format: int64 */
                 total_amount: number;
             };
@@ -5874,6 +6317,7 @@ export interface components {
                 /** Format: int64 */
                 created_at: number;
                 error_code?: string | null;
+                feedback?: components["schemas"]["AnswerFeedback"] | null;
                 /** Format: int64 */
                 id: number;
                 model?: string | null;
@@ -6435,6 +6879,36 @@ export interface components {
             is_admin?: boolean | null;
             is_login: boolean;
         };
+        CheckinDay: {
+            /** Format: date */
+            checkin_date: string;
+            /** Format: int32 */
+            points: number;
+        };
+        CheckinPrize: {
+            label: string;
+            /** Format: int32 */
+            points: number;
+            /** Format: int32 */
+            weight: number;
+        };
+        CheckinRequest: {
+            /** @description `wheel` or `scratch`; purely cosmetic. */
+            mode: string;
+        };
+        CheckinResult: {
+            /** Format: int32 */
+            best_streak: number;
+            label: string;
+            /** Format: int32 */
+            points: number;
+            /** Format: int32 */
+            prize_index: number;
+            /** Format: int32 */
+            streak: number;
+            /** Format: int64 */
+            total_points: number;
+        };
         ClientAppVersionResponse: components["schemas"]["ModernAppVersionDto"] | components["schemas"]["LegacyAppVersionDto"];
         CommissionLogDto: {
             /** Format: int64 */
@@ -6446,6 +6920,21 @@ export interface components {
             /** Format: int64 */
             order_amount: number;
             trade_no: string;
+        };
+        ConnectionCheck: {
+            advice: string;
+            /** Format: date-time */
+            expires_at?: string | null;
+            /** Format: int64 */
+            online_nodes?: number | null;
+            plan?: string | null;
+            /** Format: int64 */
+            remaining_bytes: number;
+            result: string;
+            /** Format: int64 */
+            total_bytes: number;
+            /** Format: int64 */
+            visible_nodes?: number | null;
         };
         CostEntry: {
             /** Format: int64 */
@@ -6569,6 +7058,41 @@ export interface components {
             retryable: boolean;
             /** Format: date-time */
             updated_at: string;
+        };
+        FeedbackCase: {
+            answer: string;
+            comment: string;
+            /** Format: int64 */
+            frequency: number;
+            helpful?: boolean | null;
+            /** Format: int64 */
+            knowledge_id?: number | null;
+            /** Format: int64 */
+            message_id: number;
+            model?: string | null;
+            question: string;
+            resolved?: boolean | null;
+            /** Format: date-time */
+            reviewed_at?: string | null;
+            /** Format: int64 */
+            revision: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        FeedbackReport: {
+            cases: components["schemas"]["FeedbackCase"][];
+            /** Format: int64 */
+            dislikes: number;
+            /** Format: int64 */
+            likes: number;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            solved: number;
+            /** Format: int64 */
+            total_cases: number;
+            /** Format: int64 */
+            unsolved: number;
         };
         FilterItem: {
             id: string;
@@ -6898,6 +7422,14 @@ export interface components {
             tos_url?: string | null;
             turnstile_site_key?: string | null;
         };
+        HandoffPreview: {
+            message: string;
+            subject: string;
+        };
+        HandoffRequest: {
+            /** Format: int64 */
+            message_id: number;
+        };
         HealthStatus: {
             service: string;
             status: string;
@@ -7007,6 +7539,26 @@ export interface components {
             show?: boolean | null;
             title: string;
         };
+        Leaderboard: {
+            entries: components["schemas"]["LeaderboardEntry"][];
+            /** Format: int64 */
+            my_points: number;
+            /** Format: int64 */
+            my_rank?: number | null;
+        };
+        LeaderboardEntry: {
+            /** Format: int32 */
+            best_streak: number;
+            is_me: boolean;
+            name: string;
+            /** Format: int64 */
+            points: number;
+            /** Format: int64 */
+            rank: number;
+            tier_color?: string | null;
+            tier_icon?: string | null;
+            tier_name?: string | null;
+        };
         LegacyAppVersionDto: {
             download_url?: string | null;
             version?: string | null;
@@ -7024,6 +7576,7 @@ export interface components {
             /** Format: int64 */
             last_seen?: number | null;
             load_source?: string | null;
+            location?: components["schemas"]["NodePosition"] | null;
             /** Format: int64 */
             machine_id?: number | null;
             /** Format: double */
@@ -7114,6 +7667,84 @@ export interface components {
             /** Format: int64 */
             user_id: number;
         };
+        MemberAdminStats: {
+            /** Format: int64 */
+            checkins_7d: number;
+            /** Format: int64 */
+            checkins_today: number;
+            distribution: components["schemas"]["TierDistribution"][];
+            /** Format: int64 */
+            renewal_bonus_gb_30d: number;
+            /** Format: int64 */
+            tier_discount_30d: number;
+        };
+        MemberConfig: {
+            enabled: boolean;
+            prizes: components["schemas"]["CheckinPrize"][];
+            tiers: components["schemas"]["MemberTier"][];
+            /**
+             * Format: int32
+             * @description Hours east of UTC used to decide the check-in day (e.g. 8 for UTC+8).
+             */
+            utc_offset: number;
+        };
+        MemberOverview: {
+            /** Format: int32 */
+            best_streak: number;
+            checked_in_today: boolean;
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description Paid amount (cents) that leaves the window within the next 30 days.
+             */
+            expiring_30d: number;
+            month_checkins: components["schemas"]["CheckinDay"][];
+            next_tier?: components["schemas"]["MemberTier"] | null;
+            /** Format: int64 */
+            points: number;
+            prizes: components["schemas"]["PublicPrize"][];
+            /** Format: int64 */
+            rank?: number | null;
+            rewards: components["schemas"]["RenewalReward"][];
+            /**
+             * Format: int64
+             * @description Paid amount (cents) in the trailing 365 days.
+             */
+            spend_12m: number;
+            /** Format: int32 */
+            streak: number;
+            tier?: components["schemas"]["MemberTier"] | null;
+            tiers: components["schemas"]["MemberTier"][];
+            /** Format: date */
+            today: string;
+            /** Format: int32 */
+            today_points?: number | null;
+            /** Format: int32 */
+            total_checkins: number;
+        };
+        MemberTier: {
+            color: string;
+            /**
+             * Format: int32
+             * @description Percentage off, applied after coupon and personal discounts.
+             */
+            discount_pct: number;
+            icon: string;
+            /** Format: int64 */
+            id?: number;
+            /**
+             * Format: int64
+             * @description Minimum paid amount in cents within the trailing 365 days.
+             */
+            min_spend: number;
+            name: string;
+            perks?: string;
+            /**
+             * Format: int32
+             * @description Extra traffic (GB) granted for each renewal of the current plan.
+             */
+            renewal_bonus_gb: number;
+        };
         ModernAppVersionDto: {
             android_download_url?: string | null;
             android_version?: string | null;
@@ -7141,6 +7772,19 @@ export interface components {
             /** Format: int64 */
             id: number;
             name: string;
+        };
+        NodeLocationUpdate: {
+            clear: boolean;
+            position?: components["schemas"]["NodePosition"] | null;
+            /** Format: int64 */
+            server_id: number;
+        };
+        NodePosition: {
+            label: string;
+            /** Format: double */
+            latitude: number;
+            /** Format: double */
+            longitude: number;
         };
         NoticeDto: {
             content: string;
@@ -7171,6 +7815,12 @@ export interface components {
             tags?: string[];
             title: string;
         };
+        OperationsAnswer: {
+            analysis?: string | null;
+            details: string[];
+            facts: string;
+            warning?: string | null;
+        };
         OperationsOverview: {
             details?: components["schemas"]["MonitorDetails"] | null;
             pool_idle: number;
@@ -7185,6 +7835,10 @@ export interface components {
             redis_ms?: number | null;
             redis_state: string;
             routes: components["schemas"]["RouteLatency"][];
+        };
+        OperationsQuestion: {
+            explain?: boolean;
+            question: string;
         };
         OpsDigest: {
             analysis?: string | null;
@@ -7283,10 +7937,21 @@ export interface components {
             member_discount: number;
             /** Format: int32 */
             order_type: number;
+            /**
+             * Format: int32
+             * @description Extra traffic granted when this renewal opens.
+             */
+            renewal_bonus_gb: number;
             /** Format: int64 */
             surplus_amount?: number | null;
             /** Format: int64 */
             surplus_credit?: number | null;
+            /**
+             * Format: int64
+             * @description Membership tier discount (cents), already included in `discount_amount`.
+             */
+            tier_discount: number;
+            tier_name?: string | null;
             /** Format: int64 */
             total_amount: number;
         };
@@ -7491,6 +8156,16 @@ export interface components {
             /** Format: int64 */
             year_price?: number | null;
         };
+        PublicPrize: {
+            /**
+             * Format: int32
+             * @description Chance in basis points (1/10000), derived from weights.
+             */
+            chance_bps: number;
+            label: string;
+            /** Format: int32 */
+            points: number;
+        };
         QueueInfo: {
             /** Format: int64 */
             failed: number;
@@ -7633,6 +8308,14 @@ export interface components {
         RemoveSessionRequest: {
             session_id: string;
         };
+        RenewalReward: {
+            /** Format: int32 */
+            bonus_gb: number;
+            /** Format: date-time */
+            created_at: string;
+            tier_name: string;
+            trade_no: string;
+        };
         ReportSummary: {
             /** Format: int64 */
             converted: number;
@@ -7666,6 +8349,12 @@ export interface components {
             orders: number;
             /** Format: int64 */
             revenue: number;
+        };
+        ReviewRequest: {
+            /** Format: int64 */
+            message_id: number;
+            /** Format: int64 */
+            revision: number;
         };
         RouteLatency: {
             /** Format: double */
@@ -8106,6 +8795,12 @@ export interface components {
         TicketWithdrawRequest: {
             withdraw_account: string;
             withdraw_method: string;
+        };
+        TierDistribution: {
+            /** Format: int64 */
+            tier_id?: number | null;
+            /** Format: int64 */
+            users: number;
         };
         /** @description Request payload for `POST /api/v2/{secure_path}/system/redisCache`. */
         ToggleRedisCacheRequest: {
@@ -8978,6 +9673,74 @@ export interface operations {
             };
         };
     };
+    connection_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Check subscription, traffic and node availability */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_ConnectionCheck"];
+                };
+            };
+        };
+    };
+    rate_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerFeedback"];
+            };
+        };
+        responses: {
+            /** @description Rate a completed answer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_AnswerFeedback"];
+                };
+            };
+        };
+    };
+    handoff_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HandoffRequest"];
+            };
+        };
+        responses: {
+            /** @description Preview an editable ticket without submitting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_HandoffPreview"];
+                };
+            };
+        };
+    };
     ai_message_fetch: {
         parameters: {
             query: {
@@ -9582,6 +10345,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiEnvelope_Vec_String"];
+                };
+            };
+        };
+    };
+    member_checkin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckinRequest"];
+            };
+        };
+        responses: {
+            /** @description Daily check-in with a server-drawn random prize */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_CheckinResult"];
+                };
+            };
+            /** @description Already checked in today or membership disabled */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    member_leaderboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Top 20 points with masked names */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_Leaderboard"];
+                };
+            };
+        };
+    };
+    member_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tier, points, check-in calendar and renewal rewards */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_MemberOverview"];
                 };
             };
         };
@@ -10210,6 +11044,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiEnvelope_DigestArchive"];
+                };
+            };
+        };
+    };
+    feedback_report: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recent support ratings and issues */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_FeedbackReport"];
+                };
+            };
+        };
+    };
+    draft_guide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Generate unpublished help article */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_bool"];
+                };
+            };
+        };
+    };
+    review_feedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Mark reviewed feedback */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_bool"];
+                };
+            };
+        };
+    };
+    operations_question: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationsQuestion"];
+            };
+        };
+        responses: {
+            /** @description Query live nodes, revenue and booked costs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_OperationsAnswer"];
                 };
             };
         };
@@ -11688,6 +12624,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiEnvelope_bool"];
+                };
+            };
+        };
+    };
+    member_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Membership tiers, check-in prizes and switch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_MemberConfig"];
+                };
+            };
+        };
+    };
+    member_config_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberConfig"];
+            };
+        };
+        responses: {
+            /** @description Saved configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_MemberConfig"];
+                };
+            };
+        };
+    };
+    member_leaderboard_admin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Top 50 points */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_Leaderboard"];
+                };
+            };
+        };
+    };
+    member_stats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Check-in activity, rewards and tier distribution */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_MemberAdminStats"];
                 };
             };
         };
@@ -13894,6 +14922,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiEnvelope_IncidentTimeline"];
+                };
+            };
+        };
+    };
+    update_node_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeLocationUpdate"];
+            };
+        };
+        responses: {
+            /** @description Set or clear admin-only globe coordinates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_bool"];
                 };
             };
         };

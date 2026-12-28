@@ -713,6 +713,101 @@
         }
       }
     },
+    "/api/v1/user/ai/diagnosis": {
+      "get": {
+        "tags": [
+          "AiAssistant"
+        ],
+        "operationId": "connection_check",
+        "responses": {
+          "200": {
+            "description": "Check subscription, traffic and node availability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_ConnectionCheck"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/user/ai/feedback": {
+      "post": {
+        "tags": [
+          "AiAssistant"
+        ],
+        "operationId": "rate_answer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerFeedback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rate a completed answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_AnswerFeedback"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/user/ai/handoff": {
+      "post": {
+        "tags": [
+          "AiAssistant"
+        ],
+        "operationId": "handoff_preview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandoffRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Preview an editable ticket without submitting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_HandoffPreview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/user/ai/message/fetch": {
       "get": {
         "tags": [
@@ -1435,6 +1530,79 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiEnvelope_Vec_String"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/member/checkin": {
+      "post": {
+        "tags": [
+          "User"
+        ],
+        "operationId": "member_checkin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Daily check-in with a server-drawn random prize",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_CheckinResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Already checked in today or membership disabled"
+          }
+        }
+      }
+    },
+    "/api/v1/user/member/leaderboard": {
+      "get": {
+        "tags": [
+          "User"
+        ],
+        "operationId": "member_leaderboard",
+        "responses": {
+          "200": {
+            "description": "Top 20 points with masked names",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_Leaderboard"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/member/overview": {
+      "get": {
+        "tags": [
+          "User"
+        ],
+        "operationId": "member_overview",
+        "responses": {
+          "200": {
+            "description": "Tier, points, check-in calendar and renewal rewards",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_MemberOverview"
                 }
               }
             }
@@ -2203,6 +2371,186 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiEnvelope_DigestArchive"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/ai/feedback": {
+      "get": {
+        "tags": [
+          "AdminAi"
+        ],
+        "operationId": "feedback_report",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recent support ratings and issues",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_FeedbackReport"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/ai/feedback/guide": {
+      "post": {
+        "tags": [
+          "AdminAi"
+        ],
+        "operationId": "draft_guide",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Generate unpublished help article",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_bool"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/ai/feedback/review": {
+      "post": {
+        "tags": [
+          "AdminAi"
+        ],
+        "operationId": "review_feedback",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Mark reviewed feedback",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_bool"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/ai/operations": {
+      "post": {
+        "tags": [
+          "AdminAi"
+        ],
+        "operationId": "operations_question",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationsQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Query live nodes, revenue and booked costs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_OperationsAnswer"
                 }
               }
             }
@@ -4791,6 +5139,156 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiEnvelope_bool"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/member/config": {
+      "get": {
+        "tags": [
+          "AdminConfig"
+        ],
+        "operationId": "member_config",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Membership tiers, check-in prizes and switch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_MemberConfig"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/member/config/save": {
+      "post": {
+        "tags": [
+          "AdminConfig"
+        ],
+        "operationId": "member_config_save",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_MemberConfig"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/member/leaderboard": {
+      "get": {
+        "tags": [
+          "AdminStat"
+        ],
+        "operationId": "member_leaderboard_admin",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Top 50 points",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_Leaderboard"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/member/stats": {
+      "get": {
+        "tags": [
+          "AdminStat"
+        ],
+        "operationId": "member_stats",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Check-in activity, rewards and tier distribution",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_MemberAdminStats"
                 }
               }
             }
@@ -8679,6 +9177,51 @@
         ]
       }
     },
+    "/api/v2/{secure_path}/system/nodeLocation": {
+      "post": {
+        "tags": [
+          "AdminSystem"
+        ],
+        "operationId": "update_node_location",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NodeLocationUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Set or clear admin-only globe coordinates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_bool"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v2/{secure_path}/system/operations": {
       "get": {
         "tags": [
@@ -11310,6 +11853,14 @@
             "type": "string",
             "nullable": true
           },
+          "feedback": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnswerFeedback"
+              }
+            ]
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -11695,6 +12246,9 @@
           "auto_digest_analysis": {
             "type": "boolean"
           },
+          "auto_guide_drafts": {
+            "type": "boolean"
+          },
           "auto_ticket_drafts": {
             "type": "boolean"
           },
@@ -11933,6 +12487,29 @@
           "target_count": {
             "type": "integer",
             "format": "int32",
+            "nullable": true
+          }
+        }
+      },
+      "AnswerFeedback": {
+        "type": "object",
+        "required": [
+          "message_id"
+        ],
+        "properties": {
+          "comment": {
+            "type": "string"
+          },
+          "helpful": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "message_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "resolved": {
+            "type": "boolean",
             "nullable": true
           }
         }
@@ -12472,6 +13049,9 @@
               "auto_digest_analysis": {
                 "type": "boolean"
               },
+              "auto_guide_drafts": {
+                "type": "boolean"
+              },
               "auto_ticket_drafts": {
                 "type": "boolean"
               },
@@ -12594,6 +13174,46 @@
               "target_count": {
                 "type": "integer",
                 "format": "int32",
+                "nullable": true
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiEnvelope_AnswerFeedback": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "message_id"
+            ],
+            "properties": {
+              "comment": {
+                "type": "string"
+              },
+              "helpful": {
+                "type": "boolean",
+                "nullable": true
+              },
+              "message_id": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "resolved": {
+                "type": "boolean",
                 "nullable": true
               }
             }
@@ -12869,6 +13489,59 @@
           }
         }
       },
+      "ApiEnvelope_CheckinResult": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "prize_index",
+              "label",
+              "points",
+              "total_points",
+              "streak",
+              "best_streak"
+            ],
+            "properties": {
+              "best_streak": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "label": {
+                "type": "string"
+              },
+              "points": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "prize_index": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "streak": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "total_points": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "ApiEnvelope_ClientAppVersionResponse": {
         "type": "object",
         "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
@@ -12886,6 +13559,67 @@
                 "$ref": "#/components/schemas/LegacyAppVersionDto"
               }
             ]
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiEnvelope_ConnectionCheck": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "remaining_bytes",
+              "total_bytes",
+              "result",
+              "advice"
+            ],
+            "properties": {
+              "advice": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "online_nodes": {
+                "type": "integer",
+                "format": "int64",
+                "nullable": true
+              },
+              "plan": {
+                "type": "string",
+                "nullable": true
+              },
+              "remaining_bytes": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "result": {
+                "type": "string"
+              },
+              "total_bytes": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "visible_nodes": {
+                "type": "integer",
+                "format": "int64",
+                "nullable": true
+              }
+            }
           },
           "error": {},
           "message": {
@@ -13096,6 +13830,67 @@
                 "format": "int64"
               },
               "total": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiEnvelope_FeedbackReport": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "likes",
+              "dislikes",
+              "solved",
+              "unsolved",
+              "pending",
+              "total_cases",
+              "cases"
+            ],
+            "properties": {
+              "cases": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FeedbackCase"
+                }
+              },
+              "dislikes": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "likes": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "pending": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "solved": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "total_cases": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "unsolved": {
                 "type": "integer",
                 "format": "int64"
               }
@@ -13428,6 +14223,38 @@
           }
         }
       },
+      "ApiEnvelope_HandoffPreview": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "subject",
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "ApiEnvelope_HealthStatus": {
         "type": "object",
         "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
@@ -13593,6 +14420,47 @@
           }
         }
       },
+      "ApiEnvelope_Leaderboard": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "entries",
+              "my_points"
+            ],
+            "properties": {
+              "entries": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LeaderboardEntry"
+                }
+              },
+              "my_points": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "my_rank": {
+                "type": "integer",
+                "format": "int64",
+                "nullable": true
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "ApiEnvelope_MachineInstallCommandDto": {
         "type": "object",
         "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
@@ -13738,6 +14606,271 @@
               "user_id": {
                 "type": "integer",
                 "format": "int64"
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiEnvelope_MemberAdminStats": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "checkins_today",
+              "checkins_7d",
+              "renewal_bonus_gb_30d",
+              "tier_discount_30d",
+              "distribution"
+            ],
+            "properties": {
+              "checkins_7d": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "checkins_today": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "distribution": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TierDistribution"
+                }
+              },
+              "renewal_bonus_gb_30d": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "tier_discount_30d": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiEnvelope_MemberConfig": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "enabled",
+              "utc_offset",
+              "prizes",
+              "tiers"
+            ],
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "prizes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CheckinPrize"
+                }
+              },
+              "tiers": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MemberTier"
+                }
+              },
+              "utc_offset": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Hours east of UTC used to decide the check-in day (e.g. 8 for UTC+8)."
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiEnvelope_MemberOverview": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "enabled",
+              "spend_12m",
+              "expiring_30d",
+              "tiers",
+              "points",
+              "streak",
+              "best_streak",
+              "total_checkins",
+              "today",
+              "checked_in_today",
+              "month_checkins",
+              "prizes",
+              "rewards"
+            ],
+            "properties": {
+              "best_streak": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "checked_in_today": {
+                "type": "boolean"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "expiring_30d": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Paid amount (cents) that leaves the window within the next 30 days."
+              },
+              "month_checkins": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CheckinDay"
+                }
+              },
+              "next_tier": {
+                "nullable": true,
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MemberTier"
+                  }
+                ]
+              },
+              "points": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "prizes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PublicPrize"
+                }
+              },
+              "rank": {
+                "type": "integer",
+                "format": "int64",
+                "nullable": true
+              },
+              "rewards": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenewalReward"
+                }
+              },
+              "spend_12m": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Paid amount (cents) in the trailing 365 days."
+              },
+              "streak": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "tier": {
+                "nullable": true,
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MemberTier"
+                  }
+                ]
+              },
+              "tiers": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MemberTier"
+                }
+              },
+              "today": {
+                "type": "string",
+                "format": "date"
+              },
+              "today_points": {
+                "type": "integer",
+                "format": "int32",
+                "nullable": true
+              },
+              "total_checkins": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiEnvelope_OperationsAnswer": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "facts",
+              "details"
+            ],
+            "properties": {
+              "analysis": {
+                "type": "string",
+                "nullable": true
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "facts": {
+                "type": "string"
+              },
+              "warning": {
+                "type": "string",
+                "nullable": true
               }
             }
           },
@@ -14016,7 +15149,9 @@
               "coupon_discount",
               "member_discount",
               "total_amount",
-              "order_type"
+              "order_type",
+              "tier_discount",
+              "renewal_bonus_gb"
             ],
             "properties": {
               "balance_amount": {
@@ -14045,6 +15180,11 @@
                 "type": "integer",
                 "format": "int32"
               },
+              "renewal_bonus_gb": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Extra traffic granted when this renewal opens."
+              },
               "surplus_amount": {
                 "type": "integer",
                 "format": "int64",
@@ -14053,6 +15193,15 @@
               "surplus_credit": {
                 "type": "integer",
                 "format": "int64",
+                "nullable": true
+              },
+              "tier_discount": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Membership tier discount (cents), already included in `discount_amount`."
+              },
+              "tier_name": {
+                "type": "string",
                 "nullable": true
               },
               "total_amount": {
@@ -16799,6 +17948,14 @@
                   "type": "string",
                   "nullable": true
                 },
+                "feedback": {
+                  "nullable": true,
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/AnswerFeedback"
+                    }
+                  ]
+                },
                 "id": {
                   "type": "integer",
                   "format": "int64"
@@ -18552,6 +19709,92 @@
           }
         }
       },
+      "CheckinDay": {
+        "type": "object",
+        "required": [
+          "checkin_date",
+          "points"
+        ],
+        "properties": {
+          "checkin_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "points": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CheckinPrize": {
+        "type": "object",
+        "required": [
+          "label",
+          "points",
+          "weight"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "points": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "weight": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CheckinRequest": {
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "description": "`wheel` or `scratch`; purely cosmetic."
+          }
+        }
+      },
+      "CheckinResult": {
+        "type": "object",
+        "required": [
+          "prize_index",
+          "label",
+          "points",
+          "total_points",
+          "streak",
+          "best_streak"
+        ],
+        "properties": {
+          "best_streak": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "label": {
+            "type": "string"
+          },
+          "points": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "prize_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "streak": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total_points": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ClientAppVersionResponse": {
         "oneOf": [
           {
@@ -18590,6 +19833,50 @@
           },
           "trade_no": {
             "type": "string"
+          }
+        }
+      },
+      "ConnectionCheck": {
+        "type": "object",
+        "required": [
+          "remaining_bytes",
+          "total_bytes",
+          "result",
+          "advice"
+        ],
+        "properties": {
+          "advice": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "online_nodes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "plan": {
+            "type": "string",
+            "nullable": true
+          },
+          "remaining_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "result": {
+            "type": "string"
+          },
+          "total_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "visible_nodes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
           }
         }
       },
@@ -18983,6 +20270,111 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "FeedbackCase": {
+        "type": "object",
+        "required": [
+          "message_id",
+          "revision",
+          "question",
+          "answer",
+          "comment",
+          "frequency",
+          "updated_at"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "frequency": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "helpful": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "knowledge_id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "message_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "model": {
+            "type": "string",
+            "nullable": true
+          },
+          "question": {
+            "type": "string"
+          },
+          "resolved": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "reviewed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FeedbackReport": {
+        "type": "object",
+        "required": [
+          "likes",
+          "dislikes",
+          "solved",
+          "unsolved",
+          "pending",
+          "total_cases",
+          "cases"
+        ],
+        "properties": {
+          "cases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackCase"
+            }
+          },
+          "dislikes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "likes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "solved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total_cases": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unsolved": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -19960,6 +21352,33 @@
           }
         }
       },
+      "HandoffPreview": {
+        "type": "object",
+        "required": [
+          "subject",
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        }
+      },
+      "HandoffRequest": {
+        "type": "object",
+        "required": [
+          "message_id"
+        ],
+        "properties": {
+          "message_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "HealthStatus": {
         "type": "object",
         "required": [
@@ -20324,6 +21743,72 @@
           }
         }
       },
+      "Leaderboard": {
+        "type": "object",
+        "required": [
+          "entries",
+          "my_points"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeaderboardEntry"
+            }
+          },
+          "my_points": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "my_rank": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          }
+        }
+      },
+      "LeaderboardEntry": {
+        "type": "object",
+        "required": [
+          "rank",
+          "name",
+          "points",
+          "best_streak",
+          "is_me"
+        ],
+        "properties": {
+          "best_streak": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "is_me": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "points": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rank": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tier_color": {
+            "type": "string",
+            "nullable": true
+          },
+          "tier_icon": {
+            "type": "string",
+            "nullable": true
+          },
+          "tier_name": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "LegacyAppVersionDto": {
         "type": "object",
         "properties": {
@@ -20379,6 +21864,14 @@
           "load_source": {
             "type": "string",
             "nullable": true
+          },
+          "location": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NodePosition"
+              }
+            ]
           },
           "machine_id": {
             "type": "integer",
@@ -20670,6 +22163,221 @@
           }
         }
       },
+      "MemberAdminStats": {
+        "type": "object",
+        "required": [
+          "checkins_today",
+          "checkins_7d",
+          "renewal_bonus_gb_30d",
+          "tier_discount_30d",
+          "distribution"
+        ],
+        "properties": {
+          "checkins_7d": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "checkins_today": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "distribution": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TierDistribution"
+            }
+          },
+          "renewal_bonus_gb_30d": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tier_discount_30d": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MemberConfig": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "utc_offset",
+          "prizes",
+          "tiers"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "prizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckinPrize"
+            }
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemberTier"
+            }
+          },
+          "utc_offset": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours east of UTC used to decide the check-in day (e.g. 8 for UTC+8)."
+          }
+        }
+      },
+      "MemberOverview": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "spend_12m",
+          "expiring_30d",
+          "tiers",
+          "points",
+          "streak",
+          "best_streak",
+          "total_checkins",
+          "today",
+          "checked_in_today",
+          "month_checkins",
+          "prizes",
+          "rewards"
+        ],
+        "properties": {
+          "best_streak": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "checked_in_today": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "expiring_30d": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Paid amount (cents) that leaves the window within the next 30 days."
+          },
+          "month_checkins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckinDay"
+            }
+          },
+          "next_tier": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MemberTier"
+              }
+            ]
+          },
+          "points": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "prizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicPrize"
+            }
+          },
+          "rank": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "rewards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RenewalReward"
+            }
+          },
+          "spend_12m": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Paid amount (cents) in the trailing 365 days."
+          },
+          "streak": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tier": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MemberTier"
+              }
+            ]
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemberTier"
+            }
+          },
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "today_points": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "total_checkins": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "MemberTier": {
+        "type": "object",
+        "required": [
+          "name",
+          "min_spend",
+          "discount_pct",
+          "renewal_bonus_gb",
+          "color",
+          "icon"
+        ],
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "discount_pct": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Percentage off, applied after coupon and personal discounts."
+          },
+          "icon": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "min_spend": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Minimum paid amount in cents within the trailing 365 days."
+          },
+          "name": {
+            "type": "string"
+          },
+          "perks": {
+            "type": "string"
+          },
+          "renewal_bonus_gb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Extra traffic (GB) granted for each renewal of the current plan."
+          }
+        }
+      },
       "ModernAppVersionDto": {
         "type": "object",
         "properties": {
@@ -20783,6 +22491,51 @@
           }
         }
       },
+      "NodeLocationUpdate": {
+        "type": "object",
+        "required": [
+          "server_id",
+          "clear"
+        ],
+        "properties": {
+          "clear": {
+            "type": "boolean"
+          },
+          "position": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NodePosition"
+              }
+            ]
+          },
+          "server_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "NodePosition": {
+        "type": "object",
+        "required": [
+          "label",
+          "latitude",
+          "longitude"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "NoticeDto": {
         "type": "object",
         "required": [
@@ -20886,6 +22639,32 @@
           }
         }
       },
+      "OperationsAnswer": {
+        "type": "object",
+        "required": [
+          "facts",
+          "details"
+        ],
+        "properties": {
+          "analysis": {
+            "type": "string",
+            "nullable": true
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "facts": {
+            "type": "string"
+          },
+          "warning": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "OperationsOverview": {
         "type": "object",
         "required": [
@@ -20940,6 +22719,20 @@
             "items": {
               "$ref": "#/components/schemas/RouteLatency"
             }
+          }
+        }
+      },
+      "OperationsQuestion": {
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "properties": {
+          "explain": {
+            "type": "boolean"
+          },
+          "question": {
+            "type": "string"
           }
         }
       },
@@ -21202,7 +22995,9 @@
           "coupon_discount",
           "member_discount",
           "total_amount",
-          "order_type"
+          "order_type",
+          "tier_discount",
+          "renewal_bonus_gb"
         ],
         "properties": {
           "balance_amount": {
@@ -21231,6 +23026,11 @@
             "type": "integer",
             "format": "int32"
           },
+          "renewal_bonus_gb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Extra traffic granted when this renewal opens."
+          },
           "surplus_amount": {
             "type": "integer",
             "format": "int64",
@@ -21239,6 +23039,15 @@
           "surplus_credit": {
             "type": "integer",
             "format": "int64",
+            "nullable": true
+          },
+          "tier_discount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Membership tier discount (cents), already included in `discount_amount`."
+          },
+          "tier_name": {
+            "type": "string",
             "nullable": true
           },
           "total_amount": {
@@ -21834,6 +23643,28 @@
           }
         }
       },
+      "PublicPrize": {
+        "type": "object",
+        "required": [
+          "label",
+          "points",
+          "chance_bps"
+        ],
+        "properties": {
+          "chance_bps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Chance in basis points (1/10000), derived from weights."
+          },
+          "label": {
+            "type": "string"
+          },
+          "points": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "QueueInfo": {
         "type": "object",
         "required": [
@@ -22282,6 +24113,31 @@
           }
         }
       },
+      "RenewalReward": {
+        "type": "object",
+        "required": [
+          "trade_no",
+          "tier_name",
+          "bonus_gb",
+          "created_at"
+        ],
+        "properties": {
+          "bonus_gb": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tier_name": {
+            "type": "string"
+          },
+          "trade_no": {
+            "type": "string"
+          }
+        }
+      },
       "ReportSummary": {
         "type": "object",
         "required": [
@@ -22372,6 +24228,23 @@
             "format": "int64"
           },
           "revenue": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReviewRequest": {
+        "type": "object",
+        "required": [
+          "message_id",
+          "revision"
+        ],
+        "properties": {
+          "message_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "revision": {
             "type": "integer",
             "format": "int64"
           }
@@ -23703,6 +25576,23 @@
           },
           "withdraw_method": {
             "type": "string"
+          }
+        }
+      },
+      "TierDistribution": {
+        "type": "object",
+        "required": [
+          "users"
+        ],
+        "properties": {
+          "tier_id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "users": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

@@ -28,6 +28,18 @@ async function mockService(page: Page) {
         enabled: true, model: 'local', daily_token_quota: 10000, daily_request_quota: 20, used_tokens: 0, used_requests: 0,
       });
       case 'user/ai/session/fetch': return ok(sessions);
+      case 'user/ai/diagnosis': return ok({
+        result: '部分节点心跳延迟', advice: '请先切换到其他线路再测试。', plan: '山岚',
+        remaining_bytes: 1024, total_bytes: 4096, visible_nodes: 2, online_nodes: 1,
+      });
+      case 'user/ai/handoff': return ok({ subject: '连接故障', message: '超时，已切换线路。' });
+      case 'user/ai/feedback': {
+        const body = req.postDataJSON();
+        calls.push(body);
+        answers[0].feedback = body;
+        return ok(body);
+      }
+      case 'user/ticket/save': calls.push(req.postDataJSON()); return ok(true);
       case 'user/ai/session/create': {
         const session = { id: 'fresh', title: '当前会话', model: 'local', last_message_at: 2 };
         sessions.unshift(session);
@@ -42,7 +54,7 @@ async function mockService(page: Page) {
           mode, device: body.support.device, articles: mode === 'guide' ? [{ id: doc.id, title: doc.title }] : [],
           plans: mode === 'plan' ? [{ id: 5, name: '山岚', price_cents: 1900, period: 'monthly', symbol: '$', traffic_gb: 100 }] : [],
         };
-        answers.push({ id: 2, role: 'assistant', status: 'completed', content: '已找到相关资料。', support });
+        answers.push({ id: 2, session_id: 'fresh', role: 'assistant', status: 'completed', content: '已找到相关资料。', support });
         const events = [
           { type: 'delta', message_id: 2, content: '已找到相关资料。' },
           { type: 'done', message_id: 2, usage: { prompt_tokens: 12, completion_tokens: 9 }, usage_estimated: false, context_truncated: false, support },
@@ -55,6 +67,32 @@ async function mockService(page: Page) {
   await page.goto('/ai');
   return calls;
 }
+
+test('diagnosis stays local until sent and only confirmed tickets are submitted', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const calls = await mockService(page);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('故障自检').click();
+  await expect(page.getByText('部分节点心跳延迟', { exact: true })).toBeVisible();
+  await button('添加到对话').click();
+  expect(calls).toHaveLength(0);
+  await button('发送问题').click();
+  await button('未解决').click();
+  expect(calls[0].content).toContain('部分节点心跳延迟');
+  await page.getByPlaceholder(/补充原因/).fill('已换线路仍超时');
+  await button('提交反馈').click();
+  await expect(button('未解决')).toHaveAttribute('aria-pressed', 'true');
+  expect(calls[1]).toMatchObject({ message_id: 2, resolved: false, comment: '已换线路仍超时' });
+  await button('转人工').click();
+  await button('取消').click();
+  expect(calls).toHaveLength(2);
+  await button('转人工').click();
+  await page.getByLabel('工单内容').fill('编辑后的内容');
+  await button('确认提交工单').click();
+  await expect(page.getByText('工单已创建').first()).toBeVisible();
+  expect(calls[2]).toMatchObject({ subject: '连接故障', message: '编辑后的内容', level: 0 });
+  expect(calls).toHaveLength(3);
+});
 
 test('new thread keeps device guidance and opens the referenced article directly', async ({ page }) => {
   const calls = await mockService(page);

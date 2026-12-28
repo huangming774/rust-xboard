@@ -131,6 +131,8 @@ pub struct AiSettings {
     #[serde(default)]
     pub auto_ticket_drafts: bool,
     #[serde(default)]
+    pub auto_guide_drafts: bool,
+    #[serde(default)]
     pub auto_digest_analysis: bool,
     pub user_daily_token_quota: i64,
     pub global_daily_token_quota: i64,
@@ -145,6 +147,7 @@ impl Default for AiSettings {
         Self {
             enabled: false,
             auto_ticket_drafts: false,
+            auto_guide_drafts: false,
             auto_digest_analysis: false,
             user_daily_token_quota: 20_000,
             global_daily_token_quota: 200_000,
@@ -232,6 +235,7 @@ pub struct AiMessage {
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct AiMessageDto {
+    pub feedback: Option<super::AnswerFeedback>,
     pub support: Option<SupportLinks>,
     pub id: i64,
     pub session_id: Uuid,
@@ -252,6 +256,7 @@ pub struct AiMessageDto {
 impl From<AiMessage> for AiMessageDto {
     fn from(row: AiMessage) -> Self {
         Self {
+            feedback: None,
             id: row.id,
             session_id: row.session_id,
             reply_to_message_id: row.reply_to_message_id,

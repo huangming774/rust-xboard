@@ -1,4 +1,8 @@
 mod chat;
+mod desk;
+mod inquiries;
+pub use desk::*;
+pub use inquiries::*;
 mod support_types;
 mod support;
 mod automation;
