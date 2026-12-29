@@ -106,13 +106,14 @@ impl AiService {
         let mut online = None;
         // Mirror subscription visibility, including string group IDs and shared parent heartbeats.
         if user_is_subscription_available(&user, now) {
-            let rows: Vec<(i64, Option<i64>)> = sqlx::query_as(
+            let rows: Vec<(i64, Option<i64>)> = sqlx::query_as(concat!(
                 "SELECT coalesce(s.parent_id,s.id),greatest(st.last_check_at,st.last_push_at,st.last_load_at)
-                 FROM v2_server s LEFT JOIN v2_server_runtime_state st ON st.server_id=coalesce(s.parent_id,s.id)
-                 WHERE s.show AND s.enabled IS NOT FALSE AND $1::bigint IS NOT NULL
-                 AND (s.group_ids @> jsonb_build_array($1::bigint) OR s.group_ids @> jsonb_build_array($1::bigint::text))
-                 AND (s.transfer_enable IS NULL OR s.transfer_enable=0 OR s.u::numeric+s.d::numeric<s.transfer_enable)"
-            ).bind(user.group_id).fetch_all(&self.db).await?;
+                 FROM v2_server s LEFT JOIN v2_server_runtime_state st ON st.server_id=coalesce(s.parent_id,s.id) ",
+                include_str!("../dispatch_eligibility.sql"),
+            ))
+            .bind(user.group_id)
+            .fetch_all(&self.db)
+            .await?;
             visible = Some(rows.len() as i64);
             online = Some(
                 rows.iter()

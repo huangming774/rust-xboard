@@ -3520,6 +3520,15 @@ async fn probes_and_ops_routes_enforce_readiness_and_admin_access() {
             Some(json!({"channel":"email","request_id":key})),
         ),
         ("system/alerts/tests", None),
+        ("system/dispatch", None),
+        (
+            "system/dispatch/policy",
+            Some(json!({"mode":"auto","fail_checks":2,"recover_checks":2,"min_available":1,"revision":1})),
+        ),
+        (
+            "system/dispatch/decision",
+            Some(json!({"id":1,"decision":"approve"})),
+        ),
         ("system/incidents/1/deliveries", None),
         ("system/incidents/1/timeline", None),
         ("system/alerts/deliveries/1", None),

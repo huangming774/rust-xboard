@@ -3,6 +3,7 @@ mod alerts;
 pub mod centers;
 pub mod commerce;
 pub mod config;
+mod dispatch;
 pub mod membership;
 pub mod server;
 pub mod user_content;
@@ -289,6 +290,7 @@ pub fn admin_openapi_router() -> OpenApiRouter<AppState> {
         .merge(centers::router())
         .merge(membership::router())
         .merge(alerts::router())
+        .merge(dispatch::router())
 }
 
 pub fn admin_long_running_openapi_router() -> OpenApiRouter<AppState> {

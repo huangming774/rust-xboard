@@ -8745,6 +8745,131 @@
         ]
       }
     },
+    "/api/v2/{secure_path}/system/dispatch": {
+      "get": {
+        "tags": [
+          "AdminSystem"
+        ],
+        "operationId": "dispatch_overview",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dispatch policy, active pauses, protection and audit trail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_DispatchOverview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/system/dispatch/decision": {
+      "post": {
+        "tags": [
+          "AdminSystem"
+        ],
+        "operationId": "dispatch_decision",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Approve, reject or release a specific dispatch action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_bool"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v2/{secure_path}/system/dispatch/policy": {
+      "post": {
+        "tags": [
+          "AdminSystem"
+        ],
+        "operationId": "dispatch_policy",
+        "parameters": [
+          {
+            "name": "secure_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchPolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Change the versioned dispatch policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiEnvelope_bool"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v2/{secure_path}/system/getAuditLog": {
       "get": {
         "tags": [
@@ -13753,6 +13878,62 @@
                 "items": {
                   "$ref": "#/components/schemas/OpsDigest"
                 }
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiEnvelope_DispatchOverview": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "policy",
+              "pending",
+              "paused",
+              "blocked",
+              "history"
+            ],
+            "properties": {
+              "blocked": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DispatchBlock"
+                }
+              },
+              "history": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DispatchAction"
+                }
+              },
+              "paused": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DispatchPause"
+                }
+              },
+              "pending": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DispatchAction"
+                }
+              },
+              "policy": {
+                "$ref": "#/components/schemas/DispatchPolicy"
               }
             }
           },
@@ -20126,6 +20307,190 @@
         "properties": {
           "cadence": {
             "$ref": "#/components/schemas/DigestCadence"
+          }
+        }
+      },
+      "DispatchAction": {
+        "type": "object",
+        "required": [
+          "id",
+          "server_name",
+          "action",
+          "status",
+          "reason",
+          "created_at"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor_id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "server_id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "server_name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "DispatchBlock": {
+        "type": "object",
+        "required": [
+          "server_id",
+          "server_name",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "server_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "server_name": {
+            "type": "string"
+          }
+        }
+      },
+      "DispatchDecision": {
+        "type": "object",
+        "required": [
+          "id",
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DispatchOverview": {
+        "type": "object",
+        "required": [
+          "policy",
+          "pending",
+          "paused",
+          "blocked",
+          "history"
+        ],
+        "properties": {
+          "blocked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DispatchBlock"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DispatchAction"
+            }
+          },
+          "paused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DispatchPause"
+            }
+          },
+          "pending": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DispatchAction"
+            }
+          },
+          "policy": {
+            "$ref": "#/components/schemas/DispatchPolicy"
+          }
+        }
+      },
+      "DispatchPause": {
+        "type": "object",
+        "required": [
+          "id",
+          "server_id",
+          "server_name",
+          "reason",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "server_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "server_name": {
+            "type": "string"
+          }
+        }
+      },
+      "DispatchPolicy": {
+        "type": "object",
+        "required": [
+          "mode",
+          "fail_checks",
+          "recover_checks",
+          "min_available",
+          "revision"
+        ],
+        "properties": {
+          "fail_checks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "min_available": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "recover_checks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

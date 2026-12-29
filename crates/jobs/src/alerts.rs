@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 use xboard_core::error::{AppError, AppResult};
 use xboard_core::services::mail::SendMailRequest;
-use xboard_core::services::monitoring::{LiveNode, alert_env, live_nodes};
+use xboard_core::services::monitoring::{LiveNode, alert_env, dispatch, live_nodes};
 use xboard_core::services::node_registry::NodeRegistry;
 use xboard_core::services::telegram::escape_markdown;
 
@@ -173,7 +173,7 @@ fn restored(node: &LiveNode, reason: &str, now: i64) -> bool {
     if reason == "心跳中断" {
         return true;
     }
-    if node.sample_at.is_none_or(|s| s < now - 600) {
+    if node.sample_at.is_none_or(|s| !(now - 600..=now).contains(&s)) {
         return false;
     }
     match reason {
@@ -194,9 +194,12 @@ pub async fn observe(db: &PgPool, registry: &NodeRegistry, now: DateTime<Utc>) -
         (Delivery::Email, configured.email),
         (Delivery::Webhook, configured.webhook),
     ];
-    let nodes = live_nodes(db, registry, now.timestamp()).await?;
     let mut tx = db.begin().await?;
     let slot = now.timestamp() / 300;
+    let Some(policy) = dispatch::begin_check(&mut tx, slot).await? else {
+        return Ok(0);
+    };
+    let nodes = live_nodes(&mut *tx, registry, now.timestamp()).await?;
     sqlx::query("DELETE FROM v2_ops_alert_request WHERE created_at < now() - interval '30 days'")
         .execute(&mut *tx)
         .await?;
@@ -238,11 +241,11 @@ pub async fn observe(db: &PgPool, registry: &NodeRegistry, now: DateTime<Utc>) -
         .map(|(server, id, reason)| (server, (id, reason)))
         .collect();
     let mut changes = 0;
-    for node in nodes {
+    for node in &nodes {
         let (incident_id, reason, recovered) = match (active.get(&node.id), node.issue.as_deref()) {
             (None, None) => continue,
             (Some((id, why)), None) => {
-                if !restored(&node, why, now.timestamp()) {
+                if !restored(node, why, now.timestamp()) {
                     continue;
                 }
                 sqlx::query(
@@ -304,6 +307,7 @@ pub async fn observe(db: &PgPool, registry: &NodeRegistry, now: DateTime<Utc>) -
             actions::enqueue(&mut tx, delivery_id, &job).await?;
         }
     }
+    dispatch::reconcile(&mut tx, &policy, &nodes, now).await?;
     tx.commit().await?;
     Ok(changes)
 }

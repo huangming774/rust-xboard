@@ -954,24 +954,7 @@ impl UserCenterStore for PgRedisUserCenterStore {
         &self,
         group_id: i64,
     ) -> BoxFuture<'_, AppResult<Vec<Server>>> {
-        Box::pin(async move {
-            let gid_str = serde_json::json!([group_id.to_string()]);
-            let gid_num = serde_json::json!([group_id]);
-            let rows: Vec<Server> = sqlx::query_as(
-                r#"
-                SELECT * FROM v2_server
-                WHERE show = TRUE
-                  AND (group_ids @> $1::jsonb OR group_ids @> $2::jsonb)
-                  AND (transfer_enable IS NULL OR transfer_enable = 0 OR (u::numeric + d::numeric) < transfer_enable::numeric)
-                ORDER BY sort ASC NULLS LAST, id ASC
-                "#,
-            )
-            .bind(sqlx::types::Json(gid_str))
-            .bind(sqlx::types::Json(gid_num))
-            .fetch_all(&self.db)
-            .await?;
-            Ok(rows)
-        })
+        Box::pin(super::client::dispatchable_servers(&self.db, group_id))
     }
 
     fn create_invite_code_tx(

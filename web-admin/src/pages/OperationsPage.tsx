@@ -5,6 +5,7 @@ import { Activity, BellRing, Boxes, CheckCircle2, ChevronRight, Globe2, HardDriv
 import { useEffect, useRef, useState } from 'react';
 import { adminPathParams, apiClient, type Schemas, unwrapEnvelope } from '@/api/client';
 import { Panel, ReadError, Table } from '@/components/Centre';
+import { DispatchPanel, useDispatchOverview } from '@/components/operations/DispatchPanel';
 import { IncidentDrawer } from '@/components/operations/IncidentDrawer';
 import { ServiceInspector } from '@/components/operations/ServiceInspector';
 import { ServiceMap } from '@/components/operations/ServiceMap';
@@ -74,6 +75,15 @@ export function OperationsPage() {
 
   const data = query.data;
   const details = data?.details;
+  const dispatch = useDispatchOverview(!!details);
+  const dispatchStatus = new Map<number, string>();
+  if (dispatch.isSuccess) {
+    for (const item of dispatch.data.blocked) dispatchStatus.set(item.server_id, '保护中 · 保留分发');
+    for (const item of dispatch.data.paused) dispatchStatus.set(item.server_id, '已暂停分发');
+    for (const item of dispatch.data.pending) {
+      if (item.server_id != null) dispatchStatus.set(item.server_id, item.action === 'pause' ? '暂停待审批' : '已暂停 · 恢复待审批');
+    }
+  }
   useEffect(() => {
     if (!details || query.dataUpdatedAt <= lastPoll.current) return;
     lastPoll.current = query.dataUpdatedAt;
@@ -103,6 +113,10 @@ export function OperationsPage() {
     ?? allNodes.find((n) => n.issue && freshLoad(n, now))
     ?? allNodes.find((n) => freshLoad(n, now)) ?? allNodes[0];
   const inspect = (id: number) => {
+    if (!allNodes.some(node => node.id === id)) {
+      toast.error('该节点已停用或暂不在当前监控列表中');
+      return;
+    }
     setDemo(false);
     setSelectedId(id);
     setService('nodes');
@@ -118,7 +132,10 @@ export function OperationsPage() {
         </div>
         <div className="flex w-full min-w-0 items-center gap-2 min-[615px]:w-[342px]">
           <SegmentedControl className="w-full flex-1" aria-label="故障与可用率范围" items={windows} value={days} onValueChange={setDays} />
-          <Button type="button" aria-label="刷新" className="shrink-0" variant="outline" size="sm" loading={query.isFetching} onClick={() => void query.refetch()}>
+          <Button type="button" aria-label="刷新" className="shrink-0" variant="outline" size="sm" loading={query.isFetching || dispatch.isFetching} onClick={() => {
+            void query.refetch();
+            if (details) void dispatch.refetch();
+          }}>
             <RefreshCw /><span className="max-[370px]:hidden">刷新</span>
           </Button>
         </div>
@@ -180,6 +197,7 @@ export function OperationsPage() {
               {open.slice(0, 3).map((i) => <button type="button" key={i.id} onClick={() => setDrawer(i)} className="block break-words text-start text-danger hover:underline">{i.server_name} · {i.reason}，始于 {time(i.opened_at)}</button>)}
             </div>}
           </div>
+          <DispatchPanel query={dispatch} inspect={inspect} />
           <section id="node-load" className="scroll-mt-5">
           <Panel title="节点与机器负载" tools={
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -209,6 +227,7 @@ export function OperationsPage() {
                       <span className={'float-end text-xs ' + (node.issue ? 'text-danger' : node.online && !unresolved.has(node.id) ? 'text-success' : 'text-warning')}>
                         {nodeStatus(node, unresolved.has(node.id))}
                       </span>
+                      {dispatchStatus.has(node.id) && <p className="mt-1 text-xs text-warning">{dispatchStatus.get(node.id)}</p>}
                       <p className="mt-1.5 text-xs text-secondary">
                         {age(node.last_seen)} · {samples ? '可用率 ' + (100 * samples.online / samples.samples).toFixed(2) + '%，采样 ' + samples.samples + ' 次' : '等待可用率采样'}
                       </p>
@@ -231,7 +250,10 @@ export function OperationsPage() {
                 const fresh = freshLoad(n, now);
                 return <tr key={n.id} className={selected?.id === n.id && !demo && (map || service === 'nodes') ? 'bg-brand-soft' : ''}>
                   <td><button type="button" className="font-medium text-brand hover:underline" onClick={() => inspect(n.id)}>{n.name}</button><p className="mt-1 text-xs text-secondary">{age(n.last_seen)}</p></td>
-                  <td className={n.issue ? 'text-danger' : n.online && !unresolved.has(n.id) ? 'text-success' : 'text-warning'}>{nodeStatus(n, unresolved.has(n.id))}</td>
+                  <td className={n.issue ? 'text-danger' : n.online && !unresolved.has(n.id) ? 'text-success' : 'text-warning'}>
+                    {nodeStatus(n, unresolved.has(n.id))}
+                    {dispatchStatus.has(n.id) && <p className="mt-1 text-xs text-warning">{dispatchStatus.get(n.id)}</p>}
+                  </td>
                   <td>{fresh ? <Usage value={n.cpu} /> : '—'}</td><td>{fresh ? <Usage value={n.memory} /> : '—'}</td>
                   <td>{fresh ? <Usage value={n.disk} /> : '—'}</td><td>{rate(n.rx)} / {rate(n.tx)}
                     {n.averaged && <p className="text-xs text-secondary">节点均速</p>}</td>

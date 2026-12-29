@@ -3338,6 +3338,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/{secure_path}/system/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["dispatch_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/system/dispatch/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dispatch_decision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/{secure_path}/system/dispatch/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dispatch_policy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/{secure_path}/system/getAuditLog": {
         parameters: {
             query?: never;
@@ -4932,6 +4980,19 @@ export interface components {
                 ai_enabled: boolean;
                 automatic: boolean;
                 items: components["schemas"]["OpsDigest"][];
+            };
+            error?: unknown;
+            message: string;
+            status: string;
+        };
+        /** @description Standard JSON response envelope aligned with legacy `App\Helpers\ApiResponse`. */
+        ApiEnvelope_DispatchOverview: {
+            data?: {
+                blocked: components["schemas"]["DispatchBlock"][];
+                history: components["schemas"]["DispatchAction"][];
+                paused: components["schemas"]["DispatchPause"][];
+                pending: components["schemas"]["DispatchAction"][];
+                policy: components["schemas"]["DispatchPolicy"];
             };
             error?: unknown;
             message: string;
@@ -7013,6 +7074,61 @@ export interface components {
         DigestCadence: "day" | "week";
         DigestRequest: {
             cadence: components["schemas"]["DigestCadence"];
+        };
+        DispatchAction: {
+            action: string;
+            /** Format: int64 */
+            actor_id?: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at?: string | null;
+            /** Format: int64 */
+            id: number;
+            reason: string;
+            /** Format: int64 */
+            server_id?: number | null;
+            server_name: string;
+            status: string;
+        };
+        DispatchBlock: {
+            reason: string;
+            /** Format: int64 */
+            server_id: number;
+            server_name: string;
+        };
+        DispatchDecision: {
+            decision: string;
+            /** Format: int64 */
+            id: number;
+        };
+        DispatchOverview: {
+            blocked: components["schemas"]["DispatchBlock"][];
+            history: components["schemas"]["DispatchAction"][];
+            paused: components["schemas"]["DispatchPause"][];
+            pending: components["schemas"]["DispatchAction"][];
+            policy: components["schemas"]["DispatchPolicy"];
+        };
+        DispatchPause: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            id: number;
+            reason: string;
+            /** Format: int64 */
+            server_id: number;
+            server_name: string;
+        };
+        DispatchPolicy: {
+            /** Format: int32 */
+            fail_checks: number;
+            /** Format: int32 */
+            min_available: number;
+            mode: string;
+            /** Format: int32 */
+            recover_checks: number;
+            /** Format: int64 */
+            revision: number;
         };
         /** @description PEM-encoded ECH (Encrypted Client Hello) key pair returned by `GET /server/manage/generateEchKey`. */
         EchKeyPair: {
@@ -14692,6 +14808,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiEnvelope_Vec_AlertDelivery"];
+                };
+            };
+        };
+    };
+    dispatch_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dispatch policy, active pauses, protection and audit trail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_DispatchOverview"];
+                };
+            };
+        };
+    };
+    dispatch_decision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DispatchDecision"];
+            };
+        };
+        responses: {
+            /** @description Approve, reject or release a specific dispatch action */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_bool"];
+                };
+            };
+        };
+    };
+    dispatch_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DispatchPolicy"];
+            };
+        };
+        responses: {
+            /** @description Change the versioned dispatch policy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiEnvelope_bool"];
                 };
             };
         };

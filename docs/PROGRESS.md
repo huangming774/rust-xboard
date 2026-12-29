@@ -366,6 +366,7 @@
 - [x] [工单回复台](../web-admin/src/components/TicketAssistant.tsx) · 工作人员可查看本地分类和回复建议，按需生成 AI 草稿并编辑后发送。客户有新消息时旧草稿失效。
 - [x] [运营数据中心](../web-admin/src/pages/InsightsPage.tsx) · 查看收入、转化和节点成本，保存日报与周报，按需开启 AI 解读。
 - [x] [自动化运维中心](OPERATIONS.md#监控与告警) · 交互式 3D 服务拓扑、节点负载和双向带宽、PostgreSQL 连接池及 Redis 探测。页面每 30 秒更新，展示新故障和恢复提醒。后台巡检按配置独立投递通知。
+- [x] [故障自动处理](OPERATIONS.md#故障自动处理) · 支持仅告警、自动处理和人工审批。节点暂停与恢复采用连续巡检判定，按权限组核对健康备选，保留手动解除和操作记录。
 - [x] [持续集成](../.github/workflows/ci.yml) · 覆盖 PostgreSQL 与 pgvector 集成测试、双端类型检查与单元测试、用户端浏览器回归。
 
 ## 十六、运维与检索调试（未发布）

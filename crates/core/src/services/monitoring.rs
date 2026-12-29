@@ -1,4 +1,5 @@
 pub mod deliveries;
+pub mod dispatch;
 pub mod timeline;
 
 use crate::error::{AppError, AppResult};
@@ -65,6 +66,7 @@ pub async fn set_node_location(db: &PgPool, update: NodeLocationUpdate) -> AppRe
 #[derive(Debug, FromRow)]
 struct NodeRow {
     id: i64,
+    heartbeat_id: i64,
     location: Option<sqlx::types::Json<NodePosition>>,
     machine_id: Option<i64>,
     name: String,
@@ -106,7 +108,7 @@ impl NodeRow {
     fn snapshot(self, now: i64, local_heartbeat: Option<i64>) -> LiveNode {
         // Observing a socket or an unexpired cache key is not a fresh heartbeat.
         let last_seen = self.seen.max(local_heartbeat);
-        let online = last_seen.is_some_and(|s| s >= now - 300);
+        let online = last_seen.is_some_and(|s| (now - 300..=now).contains(&s));
         let initializing = last_seen.is_none() && self.created_at.timestamp() > now - 1800;
         let (source, load) = [
             ("node", self.node_load.as_ref()),
@@ -139,7 +141,7 @@ impl NodeRow {
         };
         let issue = if !online {
             (!initializing && last_seen.is_none_or(|s| s <= now - 1800)).then_some("心跳中断")
-        } else if sample_at.is_some_and(|s| s >= now - 600) {
+        } else if sample_at.is_some_and(|s| (now - 600..=now).contains(&s)) {
             [
                 (cpu, "CPU 过高"),
                 (memory, "内存不足"),
@@ -171,19 +173,20 @@ impl NodeRow {
     }
 }
 
-pub async fn live_nodes(
-    db: &PgPool,
+pub async fn live_nodes<'e>(
+    db: impl sqlx::Executor<'e, Database = sqlx::Postgres>,
     registry: &NodeRegistry,
     now: i64,
 ) -> AppResult<Vec<LiveNode>> {
     // Only use consecutive observations with fresh traffic reports and monotone byte
     // counters. Missing samples and counter resets must not appear as zero bandwidth.
     let rows: Vec<NodeRow> = sqlx::query_as(
-        "SELECT s.id,s.name,m.id AS machine_id,s.created_at,greatest(st.last_check_at,st.last_push_at,st.last_load_at) AS seen,
+        "SELECT s.id,coalesce(s.parent_id,s.id) AS heartbeat_id,s.name,m.id AS machine_id,s.created_at,
+            greatest(st.last_check_at,st.last_push_at,st.last_load_at) AS seen,
             st.load_status node_load, m.load_status machine_load, to_jsonb(loc) AS location,
             (last.uploaded-prev.uploaded)::float8 / nullif(last.push_at-prev.push_at,0) AS mean_rx,
             (last.downloaded-prev.downloaded)::float8 / nullif(last.push_at-prev.push_at,0) AS mean_tx
-         FROM v2_server s LEFT JOIN v2_server_runtime_state st ON st.server_id=s.id
+         FROM v2_server s LEFT JOIN v2_server_runtime_state st ON st.server_id=coalesce(s.parent_id,s.id)
          LEFT JOIN v2_node_map_location loc ON loc.server_id=s.id
          LEFT JOIN v2_server_machine m ON m.id=s.machine_id AND m.is_active
          LEFT JOIN LATERAL (
@@ -198,7 +201,7 @@ pub async fn live_nodes(
     Ok(rows
         .into_iter()
         .map(|r| {
-            let local = registry.last_heartbeat_at(r.id);
+            let local = registry.last_heartbeat_at(r.heartbeat_id);
             r.snapshot(now, local)
         })
         .collect())
@@ -343,6 +346,7 @@ mod tests {
         let now = Utc::now();
         let row = |offset| NodeRow {
             id: 1,
+            heartbeat_id: 1,
             location: None,
             machine_id: None,
             name: "test".into(),

@@ -198,6 +198,14 @@ pub trait ClientStore: Send + Sync {
         &self,
         group_id: i64,
     ) -> BoxFuture<'_, AppResult<Vec<Server>>>;
+    /// Stores with live dispatch controls must validate cached group membership on every GET.
+    fn dispatch_matches(
+        &self,
+        _group_id: i64,
+        _ids: Vec<i64>,
+    ) -> BoxFuture<'_, AppResult<bool>> {
+        Box::pin(async { Ok(true) })
+    }
     fn find_servers_created_at(
         &self,
         server_ids: Vec<i64>,
@@ -214,6 +222,17 @@ impl PgClientStore {
     pub fn new(db: PgPool) -> Self {
         Self { db }
     }
+}
+
+pub(super) async fn dispatchable_servers(db: &PgPool, group_id: i64) -> AppResult<Vec<Server>> {
+    Ok(sqlx::query_as(concat!(
+        "SELECT s.* FROM v2_server s ",
+        include_str!("dispatch_eligibility.sql"),
+        " ORDER BY s.sort ASC NULLS LAST, s.id ASC",
+    ))
+    .bind(group_id)
+    .fetch_all(db)
+    .await?)
 }
 
 impl ClientStore for PgClientStore {
@@ -241,23 +260,20 @@ impl ClientStore for PgClientStore {
         &self,
         group_id: i64,
     ) -> BoxFuture<'_, AppResult<Vec<Server>>> {
+        Box::pin(dispatchable_servers(&self.db, group_id))
+    }
+
+    fn dispatch_matches(&self, group_id: i64, ids: Vec<i64>) -> BoxFuture<'_, AppResult<bool>> {
         Box::pin(async move {
-            let gid_str = json!([group_id.to_string()]);
-            let gid_num = json!([group_id]);
-            let rows: Vec<Server> = sqlx::query_as(
-                r#"
-                SELECT * FROM v2_server
-                WHERE show = TRUE
-                  AND (group_ids @> $1::jsonb OR group_ids @> $2::jsonb)
-                  AND (transfer_enable IS NULL OR transfer_enable = 0 OR (u::numeric + d::numeric) < transfer_enable::numeric)
-                ORDER BY sort ASC NULLS LAST, id ASC
-                "#,
-            )
-            .bind(sqlx::types::Json(gid_str))
-            .bind(sqlx::types::Json(gid_num))
-            .fetch_all(&self.db)
-            .await?;
-            Ok(rows)
+            Ok(sqlx::query_scalar(concat!(
+                "SELECT ARRAY(SELECT s.id FROM v2_server s ",
+                include_str!("dispatch_eligibility.sql"),
+                " ORDER BY s.sort ASC NULLS LAST, s.id ASC) = $2::bigint[]",
+            ))
+            .bind(group_id)
+            .bind(ids)
+            .fetch_one(&self.db)
+            .await?)
         })
     }
 
@@ -441,6 +457,14 @@ impl ClientService {
                     Ok(err) => err,
                     Err(shared) => AppError::Internal(anyhow::anyhow!("{shared}")),
                 })?;
+            // A pause or release may have been committed by another instance. Recheck
+            // the cheap ID list before serving even a coalesced in-flight cache fill.
+            let ids = cached.iter().map(|node| node.id).collect();
+            if !self.store.dispatch_matches(gid, ids).await? {
+                let nodes = Self::load_nodes_for_group_uncached(self.store.as_ref(), gid).await?;
+                cache.insert(gid, Arc::new(nodes.clone())).await;
+                return Ok(nodes);
+            }
             return Ok((*cached).clone());
         }
         Self::load_nodes_for_group_uncached(self.store.as_ref(), gid).await
